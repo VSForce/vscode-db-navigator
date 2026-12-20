@@ -7,6 +7,7 @@ import {
   formatCellValue,
   normalizeDialect,
   qualifyTable,
+  stripLeadingSqlComments,
   toCsv
 } from '../src/db/sqlUtils';
 import { safeJsonForScript } from '../src/views/webviewStyles';
@@ -88,5 +89,34 @@ describe('sqlUtils', () => {
     const out = safeJsonForScript(["SELECT '</script><script>alert(1)</script>'"]);
     expect(out).not.toContain('</script>');
     expect(out).toContain('\\u003c/script>');
+  });
+
+  it('adds dialect-safe ORDER BY clause when sorting preview queries', () => {
+    const mysqlSorted = buildPreviewQuery('shop', 'orders', 1, 50, 'mysql', {
+      column: 'created_at',
+      direction: 'DESC'
+    });
+    expect(mysqlSorted.sql).toBe(
+      'SELECT * FROM `shop`.`orders` ORDER BY `created_at` DESC LIMIT 50 OFFSET 0'
+    );
+
+    const pgSorted = buildPreviewQuery('public', 'orders', 2, 25, 'postgres', {
+      column: 'total"usd',
+      direction: 'ASC'
+    });
+    expect(pgSorted.sql).toBe(
+      'SELECT * FROM "public"."orders" ORDER BY "total""usd" ASC LIMIT 25 OFFSET 25'
+    );
+  });
+
+  it('strips leading line and block SQL comments', () => {
+    const sql = `
+      -- leading comment
+      /* block
+         comment */
+      -- another one
+      UPDATE users SET active = 1;
+    `;
+    expect(stripLeadingSqlComments(sql)).toBe('UPDATE users SET active = 1;');
   });
 });

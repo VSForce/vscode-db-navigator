@@ -131,4 +131,32 @@ describe('MySqlDriver', () => {
     const driver = new MySqlDriver(createMockExecutor(() => [[], []]));
     await expect(driver.executeQuery('   ')).rejects.toThrow('Query cannot be empty.');
   });
+
+  it('acquires a dedicated pooled connection for USE + query and always releases it', async () => {
+    const calls: string[] = [];
+    const release = vi.fn();
+    const conn = {
+      query: vi.fn(async (sql: string): Promise<[unknown, unknown]> => {
+        calls.push(sql);
+        if (sql.includes('FAIL')) {
+          throw new Error('syntax error');
+        }
+        return [[{ ok: 1 }], [{ name: 'ok' }]];
+      }),
+      release
+    };
+    const pool: MySqlExecutor = {
+      query: vi.fn(),
+      getConnection: vi.fn(async () => conn)
+    };
+
+    const driver = new MySqlDriver(pool);
+    const res = await driver.executeQuery('SELECT 1 AS ok', 'shop');
+    expect(res.rows).toEqual([{ ok: 1 }]);
+    expect(calls).toEqual(['USE `shop`', 'SELECT 1 AS ok']);
+    expect(release).toHaveBeenCalledTimes(1);
+
+    await expect(driver.executeQuery('SELECT FAIL', 'shop')).rejects.toThrow('syntax error');
+    expect(release).toHaveBeenCalledTimes(2);
+  });
 });

@@ -66,6 +66,12 @@ describe('SqliteDriver (real sql.js integration)', () => {
       expect(page2.rows).toHaveLength(1);
       expect(page2.rows[0].amount).toBe(900);
 
+      const sortedDesc = await driver.previewTable('main', 'orders', 1, 10, {
+        column: 'amount',
+        direction: 'DESC'
+      });
+      expect(sortedDesc.rows.map((r) => r.amount)).toEqual([2400, 1500, 900]);
+
       const queryRes = await driver.executeQuery(
         'SELECT u.email, SUM(o.amount) AS total FROM orders o JOIN users u ON u.id = o.user_id GROUP BY u.email ORDER BY total DESC'
       );
@@ -75,9 +81,15 @@ describe('SqliteDriver (real sql.js integration)', () => {
         { email: 'grace@dev.io', total: 900 }
       ]);
 
-      const updRes = await driver.executeQuery('UPDATE orders SET amount = 1000 WHERE user_id = 2');
+      const updRes = await driver.executeQuery('-- adjust amount\nUPDATE orders SET amount = 1000 WHERE user_id = 2');
       expect(updRes.isSelect).toBe(false);
       expect(updRes.affectedRows).toBe(1);
+
+      const retRes = await driver.executeQuery(
+        "INSERT INTO users (email, bio) VALUES ('linus@dev.io', 'kernel') RETURNING id, email"
+      );
+      expect(retRes.isSelect).toBe(true);
+      expect(retRes.rows).toEqual([{ id: 3, email: 'linus@dev.io' }]);
     } finally {
       await driver.close();
     }

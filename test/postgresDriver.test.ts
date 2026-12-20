@@ -107,4 +107,32 @@ describe('PostgresDriver', () => {
     expect(upd.isSelect).toBe(false);
     expect(upd.affectedRows).toBe(4);
   });
+
+  it('acquires a dedicated pooled client for SET search_path + query and always releases it', async () => {
+    const calls: string[] = [];
+    const release = vi.fn();
+    const client = {
+      query: vi.fn(async (sql: string) => {
+        calls.push(sql);
+        if (sql.includes('BOOM')) {
+          throw new Error('relation does not exist');
+        }
+        return { command: 'SELECT', fields: [{ name: 'x' }], rows: [{ x: 1 }] };
+      }),
+      release
+    };
+    const pool: PgExecutor = {
+      query: vi.fn(),
+      connect: vi.fn(async () => client)
+    };
+
+    const driver = new PostgresDriver(pool);
+    const res = await driver.executeQuery('SELECT 1 AS x', 'analytics');
+    expect(res.rows).toEqual([{ x: 1 }]);
+    expect(calls).toEqual(['SET search_path TO "analytics", public', 'SELECT 1 AS x']);
+    expect(release).toHaveBeenCalledTimes(1);
+
+    await expect(driver.executeQuery('SELECT BOOM', 'analytics')).rejects.toThrow('relation does not exist');
+    expect(release).toHaveBeenCalledTimes(2);
+  });
 });
