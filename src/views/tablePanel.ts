@@ -1,7 +1,8 @@
 import * as vscode from 'vscode';
 import { ConnectionManager } from '../db/connectionManager';
-import { formatCellValue, toCsv } from '../db/sqlUtils';
+import { getErrorMessage } from '../db/drivers/driverUtils';
 import { TablePreviewResult } from '../types';
+import { exportRows, renderDataTable, renderErrorHtml, renderLoadingHtml } from './webviewHelpers';
 import { buildCspMeta, createNonce, escapeHtml, getBaseStyles } from './webviewStyles';
 
 export class TablePanel {
@@ -34,13 +35,9 @@ export class TablePanel {
         }
         await this.load();
       } else if (msg.type === 'exportCsv' && this.lastResult) {
-        const csv = toCsv(this.lastResult.columns, this.lastResult.rows);
-        const doc = await vscode.workspace.openTextDocument({ content: csv, language: 'csv' });
-        await vscode.window.showTextDocument(doc, vscode.ViewColumn.Beside);
+        await exportRows('csv', this.lastResult.columns, this.lastResult.rows);
       } else if (msg.type === 'exportJson' && this.lastResult) {
-        const json = JSON.stringify(this.lastResult.rows, null, 2);
-        const doc = await vscode.workspace.openTextDocument({ content: json, language: 'json' });
-        await vscode.window.showTextDocument(doc, vscode.ViewColumn.Beside);
+        await exportRows('json', this.lastResult.columns, this.lastResult.rows);
       }
     });
   }
@@ -76,12 +73,14 @@ export class TablePanel {
   }
 
   private async load(): Promise<void> {
-    this.panel.webview.html = this.renderLoading();
+    const fullName = `${this.database}.${this.table}`;
+    this.panel.webview.html = renderLoadingHtml(`Loading ${fullName}...`);
+
     try {
       const driver = await this.connectionManager.getDriver(this.connectionId);
       let res = await driver.previewTable(this.database, this.table, this.page, this.pageSize);
 
-      // If rows were deleted and current page is now past the last page, clamp and reload once
+      // Clamp page if rows were deleted and current page is past the end
       const totalPages = Math.max(1, Math.ceil(res.totalRows / res.pageSize));
       if (this.page > totalPages) {
         this.page = totalPages;
@@ -91,47 +90,14 @@ export class TablePanel {
       this.lastResult = res;
       this.panel.webview.html = this.renderResult(res);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      this.panel.webview.html = this.renderError(msg);
+      this.panel.webview.html = renderErrorHtml(fullName, getErrorMessage(err));
     }
-  }
-
-  private renderLoading(): string {
-    return `<!DOCTYPE html>
-<html><head><meta charset="UTF-8" /><style>${getBaseStyles()}</style></head>
-<body><div class="empty-state">Loading ${escapeHtml(this.database)}.${escapeHtml(this.table)}...</div></body></html>`;
-  }
-
-  private renderError(message: string): string {
-    return `<!DOCTYPE html>
-<html><head><meta charset="UTF-8" /><style>${getBaseStyles()}</style></head>
-<body>
-  <header><h1>${escapeHtml(this.database)}.${escapeHtml(this.table)}</h1></header>
-  <div class="error-box">${escapeHtml(message)}</div>
-</body></html>`;
   }
 
   private renderResult(res: TablePreviewResult): string {
     const nonce = createNonce();
     const totalPages = Math.max(1, Math.ceil(res.totalRows / res.pageSize));
-    const headHtml = res.columns.map((c) => `<th>${escapeHtml(c)}</th>`).join('');
-    const bodyHtml = res.rows.length === 0
-      ? `<tr><td colspan="${Math.max(1, res.columns.length)}" class="empty-state">No rows on this page.</td></tr>`
-      : res.rows
-          .map((row) => {
-            const cells = res.columns
-              .map((col) => {
-                const raw = row[col];
-                if (raw === null || raw === undefined) {
-                  return `<td class="null-val">NULL</td>`;
-                }
-                const text = formatCellValue(raw);
-                return `<td title="${escapeHtml(text)}">${escapeHtml(text)}</td>`;
-              })
-              .join('');
-            return `<tr>${cells}</tr>`;
-          })
-          .join('');
+    const tableHtml = renderDataTable(res.columns, res.rows, 'No rows on this page.');
 
     return `<!DOCTYPE html>
 <html>
@@ -158,12 +124,7 @@ export class TablePanel {
     </div>
   </header>
 
-  <div class="table-wrap">
-    <table>
-      <thead><tr>${headHtml}</tr></thead>
-      <tbody>${bodyHtml}</tbody>
-    </table>
-  </div>
+  ${tableHtml}
 
   <script nonce="${nonce}">
     const vscode = acquireVsCodeApi();

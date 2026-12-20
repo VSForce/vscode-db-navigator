@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 import { ConnectionManager } from '../db/connectionManager';
+import { getErrorMessage } from '../db/drivers/driverUtils';
 import { ColumnInfo, ConnectionConfig, DbDialect, TableSummary } from '../types';
 
 export type DbNodeKind = 'connection' | 'database' | 'table' | 'column' | 'info';
@@ -56,8 +57,7 @@ export class DbTreeProvider implements vscode.TreeDataProvider<DbTreeItem> {
         return await this.getColumnItems(element.connectionId, element.database, element.table);
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      const errItem = new DbTreeItem('info', `Error: ${msg}`, vscode.TreeItemCollapsibleState.None);
+      const errItem = new DbTreeItem('info', `Error: ${getErrorMessage(err)}`, vscode.TreeItemCollapsibleState.None);
       errItem.iconPath = new vscode.ThemeIcon('error');
       return [errItem];
     }

@@ -1,7 +1,8 @@
 import * as vscode from 'vscode';
 import { ConnectionManager } from '../db/connectionManager';
-import { formatCellValue, toCsv } from '../db/sqlUtils';
+import { getErrorMessage } from '../db/drivers/driverUtils';
 import { QueryResult } from '../types';
+import { exportRows, renderDataTable } from './webviewHelpers';
 import {
   buildCspMeta,
   createNonce,
@@ -9,6 +10,8 @@ import {
   getBaseStyles,
   safeJsonForScript
 } from './webviewStyles';
+
+const MAX_HISTORY_ITEMS = 15;
 
 export class QueryPanel {
   private lastResult?: QueryResult;
@@ -28,13 +31,9 @@ export class QueryPanel {
         this.sqlText = msg.sql;
         await this.runQuery(msg.sql);
       } else if (msg.type === 'exportCsv' && this.lastResult) {
-        const csv = toCsv(this.lastResult.columns, this.lastResult.rows);
-        const doc = await vscode.workspace.openTextDocument({ content: csv, language: 'csv' });
-        await vscode.window.showTextDocument(doc, vscode.ViewColumn.Beside);
+        await exportRows('csv', this.lastResult.columns, this.lastResult.rows);
       } else if (msg.type === 'exportJson' && this.lastResult) {
-        const json = JSON.stringify(this.lastResult.rows, null, 2);
-        const doc = await vscode.workspace.openTextDocument({ content: json, language: 'json' });
-        await vscode.window.showTextDocument(doc, vscode.ViewColumn.Beside);
+        await exportRows('json', this.lastResult.columns, this.lastResult.rows);
       }
     });
   }
@@ -73,71 +72,48 @@ export class QueryPanel {
 
       const cleaned = sql.trim();
       if (cleaned && this.history[0] !== cleaned) {
-        this.history = [cleaned, ...this.history.filter((q) => q !== cleaned)].slice(0, 15);
+        this.history = [cleaned, ...this.history.filter((q) => q !== cleaned)].slice(0, MAX_HISTORY_ITEMS);
       }
     } catch (err) {
       this.lastResult = undefined;
-      this.lastError = err instanceof Error ? err.message : String(err);
+      this.lastError = getErrorMessage(err);
     }
     this.render();
+  }
+
+  private renderResultSection(): string {
+    if (this.lastError) {
+      return `<div class="error-box">${escapeHtml(this.lastError)}</div>`;
+    }
+    if (!this.lastResult) {
+      return '<div class="empty-state">Write a SQL query and press Ctrl+Enter to run.</div>';
+    }
+
+    const res = this.lastResult;
+    if (!res.isSelect) {
+      const insertSuffix = res.insertId ? ` &middot; insertId: ${res.insertId}` : '';
+      return `<div class="meta" style="margin-top: 10px;">
+        Query OK &middot; ${res.affectedRows ?? 0} row(s) affected${insertSuffix} &middot; ${res.executionMs} ms
+      </div>`;
+    }
+
+    return `
+      <div class="toolbar" style="justify-content: space-between; margin: 12px 0 8px;">
+        <span class="meta">${res.rows.length} row(s) &middot; ${res.executionMs} ms</span>
+        <div class="toolbar">
+          <button class="secondary" id="csvBtn">Export CSV</button>
+          <button class="secondary" id="jsonBtn">Export JSON</button>
+        </div>
+      </div>
+      ${renderDataTable(res.columns, res.rows, 'Query returned 0 rows.')}
+    `;
   }
 
   private render(): void {
     const nonce = createNonce();
     const target = this.database ? `${this.connectionName} / ${this.database}` : this.connectionName;
-    let resultHtml = '<div class="empty-state">Write a SQL query and press Ctrl+Enter to run.</div>';
-
-    if (this.lastError) {
-      resultHtml = `<div class="error-box">${escapeHtml(this.lastError)}</div>`;
-    } else if (this.lastResult) {
-      const res = this.lastResult;
-      if (!res.isSelect) {
-        resultHtml = `<div class="meta" style="margin-top: 10px;">
-          Query OK &middot; ${res.affectedRows ?? 0} row(s) affected${res.insertId ? ` &middot; insertId: ${res.insertId}` : ''} &middot; ${res.executionMs} ms
-        </div>`;
-      } else {
-        const head = res.columns.map((c) => `<th>${escapeHtml(c)}</th>`).join('');
-        const body = res.rows.length === 0
-          ? `<tr><td colspan="${Math.max(1, res.columns.length)}" class="empty-state">Query returned 0 rows.</td></tr>`
-          : res.rows
-              .map((row) => {
-                const cells = res.columns
-                  .map((col) => {
-                    const raw = row[col];
-                    if (raw === null || raw === undefined) {
-                      return `<td class="null-val">NULL</td>`;
-                    }
-                    const text = formatCellValue(raw);
-                    return `<td title="${escapeHtml(text)}">${escapeHtml(text)}</td>`;
-                  })
-                  .join('');
-                return `<tr>${cells}</tr>`;
-              })
-              .join('');
-
-        resultHtml = `
-          <div class="toolbar" style="justify-content: space-between; margin: 12px 0 8px;">
-            <span class="meta">${res.rows.length} row(s) &middot; ${res.executionMs} ms</span>
-            <div class="toolbar">
-              <button class="secondary" id="csvBtn">Export CSV</button>
-              <button class="secondary" id="jsonBtn">Export JSON</button>
-            </div>
-          </div>
-          <div class="table-wrap">
-            <table>
-              <thead><tr>${head}</tr></thead>
-              <tbody>${body}</tbody>
-            </table>
-          </div>
-        `;
-      }
-    }
-
     const historyOptions = this.history
-      .map((q, idx) => {
-        const preview = q.replace(/\s+/g, ' ').slice(0, 70);
-        return `<option value="${idx}">${escapeHtml(preview)}</option>`;
-      })
+      .map((q, idx) => `<option value="${idx}">${escapeHtml(q.replace(/\s+/g, ' ').slice(0, 70))}</option>`)
       .join('');
 
     this.panel.webview.html = `<!DOCTYPE html>
@@ -179,7 +155,7 @@ export class QueryPanel {
     <textarea id="sqlInput" spellcheck="false" placeholder="SELECT * FROM users LIMIT 25;">${escapeHtml(this.sqlText)}</textarea>
   </div>
 
-  ${resultHtml}
+  ${this.renderResultSection()}
 
   <script nonce="${nonce}">
     const vscode = acquireVsCodeApi();

@@ -1,6 +1,8 @@
 import * as vscode from 'vscode';
 import { ConnectionManager } from '../db/connectionManager';
+import { getErrorMessage } from '../db/drivers/driverUtils';
 import { TableSchema } from '../types';
+import { renderErrorHtml, renderLoadingHtml } from './webviewHelpers';
 import { buildCspMeta, createNonce, escapeHtml, getBaseStyles } from './webviewStyles';
 
 export class SchemaPanel {
@@ -10,15 +12,15 @@ export class SchemaPanel {
     database: string,
     table: string
   ): Promise<void> {
+    const fullName = `${database}.${table}`;
     const panel = vscode.window.createWebviewPanel(
       'dbNavigator.schemaInspector',
-      `Schema: ${database}.${table}`,
+      `Schema: ${fullName}`,
       vscode.ViewColumn.Active,
       { enableScripts: true }
     );
 
-    panel.webview.html = `<!DOCTYPE html><html><head><meta charset="UTF-8" /><style>${getBaseStyles()}</style></head>
-      <body><div class="empty-state">Inspecting schema for ${escapeHtml(database)}.${escapeHtml(table)}...</div></body></html>`;
+    panel.webview.html = renderLoadingHtml(`Inspecting schema for ${fullName}...`);
 
     try {
       const driver = await connectionManager.getDriver(connectionId);
@@ -33,9 +35,7 @@ export class SchemaPanel {
 
       panel.webview.html = SchemaPanel.render(schema);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      panel.webview.html = `<!DOCTYPE html><html><head><meta charset="UTF-8" /><style>${getBaseStyles()}</style></head>
-        <body><div class="error-box">${escapeHtml(msg)}</div></body></html>`;
+      panel.webview.html = renderErrorHtml(`Schema: ${fullName}`, getErrorMessage(err));
     }
   }
 
