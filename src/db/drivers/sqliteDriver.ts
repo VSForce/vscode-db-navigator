@@ -11,7 +11,13 @@ import {
   TableSummary
 } from '../../types';
 import { DatabaseDriver } from '../driver';
-import { buildCountQuery, buildPreviewQuery, escapeId } from '../sqlUtils';
+import {
+  buildCountQuery,
+  buildPreviewQuery,
+  escapeId,
+  PreviewSort,
+  stripLeadingSqlComments
+} from '../sqlUtils';
 import { loadTableSchema } from './driverUtils';
 
 let sqlJsPromise: Promise<SqlJsStatic> | undefined;
@@ -172,10 +178,11 @@ export class SqliteDriver implements DatabaseDriver {
     database: string,
     table: string,
     page = 1,
-    pageSize = 50
+    pageSize = 50,
+    sort?: PreviewSort
   ): Promise<TablePreviewResult> {
     const start = Date.now();
-    const { sql, limit } = buildPreviewQuery(database, table, page, pageSize, 'sqlite');
+    const { sql, limit } = buildPreviewQuery(database, table, page, pageSize, 'sqlite', sort);
     const countSql = buildCountQuery(database, table, 'sqlite');
 
     const countRows = this.runAll(countSql);
@@ -211,9 +218,11 @@ export class SqliteDriver implements DatabaseDriver {
     }
 
     const start = Date.now();
-    const isWrite = WRITE_SQL_PATTERN.test(trimmed);
+    const stripped = stripLeadingSqlComments(trimmed);
+    const isWrite = WRITE_SQL_PATTERN.test(stripped);
+    const hasReturning = /\bRETURNING\b/i.test(stripped);
 
-    if (isWrite) {
+    if (isWrite && !hasReturning) {
       this.db.run(trimmed);
       const affectedRows = this.db.getRowsModified();
       this.persistIfNeeded();
@@ -228,6 +237,9 @@ export class SqliteDriver implements DatabaseDriver {
 
     const results = this.db.exec(trimmed);
     const executionMs = Date.now() - start;
+    if (isWrite) {
+      this.persistIfNeeded();
+    }
 
     if (results.length === 0) {
       return {

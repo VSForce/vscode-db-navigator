@@ -9,7 +9,7 @@ import {
   TableSummary
 } from '../../types';
 import { DatabaseDriver } from '../driver';
-import { buildCountQuery, buildPreviewQuery, escapeId } from '../sqlUtils';
+import { buildCountQuery, buildPreviewQuery, escapeId, PreviewSort } from '../sqlUtils';
 import { extractColumnNames, loadTableSchema } from './driverUtils';
 
 const SYSTEM_DATABASES = new Set([
@@ -19,8 +19,14 @@ const SYSTEM_DATABASES = new Set([
   'sys'
 ]);
 
+export interface MySqlConnectionLike {
+  query(sql: string, values?: unknown[]): Promise<[unknown, unknown]>;
+  release(): void;
+}
+
 export interface MySqlExecutor {
   query(sql: string, values?: unknown[]): Promise<[unknown, unknown]>;
+  getConnection?: () => Promise<MySqlConnectionLike>;
   end?: () => Promise<void>;
 }
 
@@ -145,10 +151,11 @@ export class MySqlDriver implements DatabaseDriver {
     database: string,
     table: string,
     page = 1,
-    pageSize = 50
+    pageSize = 50,
+    sort?: PreviewSort
   ): Promise<TablePreviewResult> {
     const start = Date.now();
-    const { sql, limit } = buildPreviewQuery(database, table, page, pageSize, 'mysql');
+    const { sql, limit } = buildPreviewQuery(database, table, page, pageSize, 'mysql', sort);
     const countSql = buildCountQuery(database, table, 'mysql');
 
     const [[rows, fields], [countRows]] = await Promise.all([
@@ -180,13 +187,32 @@ export class MySqlDriver implements DatabaseDriver {
       throw new Error('Query cannot be empty.');
     }
 
-    if (database) {
-      await this.executor.query(`USE ${escapeId(database, 'mysql')}`);
-    }
+    const runOn = async (
+      runner: Pick<MySqlExecutor, 'query'>
+    ): Promise<[unknown, unknown, number]> => {
+      if (database) {
+        await runner.query(`USE ${escapeId(database, 'mysql')}`);
+      }
+      const start = Date.now();
+      const [rows, fields] = await runner.query(trimmed);
+      return [rows, fields, Date.now() - start];
+    };
 
-    const start = Date.now();
-    const [rows, fields] = await this.executor.query(trimmed);
-    const executionMs = Date.now() - start;
+    let rows: unknown;
+    let fields: unknown;
+    let executionMs: number;
+
+    // Acquire a single pooled connection when switching database so USE stays bound to this query
+    if (database && this.executor.getConnection) {
+      const conn = await this.executor.getConnection();
+      try {
+        [rows, fields, executionMs] = await runOn(conn);
+      } finally {
+        conn.release();
+      }
+    } else {
+      [rows, fields, executionMs] = await runOn(this.executor);
+    }
 
     if (!Array.isArray(rows)) {
       const header = rows as mysql.ResultSetHeader;

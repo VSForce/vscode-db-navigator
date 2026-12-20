@@ -8,7 +8,7 @@ import {
   TableSummary
 } from '../../types';
 import { DatabaseDriver } from '../driver';
-import { buildCountQuery, buildPreviewQuery, escapeId } from '../sqlUtils';
+import { buildCountQuery, buildPreviewQuery, escapeId, PreviewSort } from '../sqlUtils';
 import { extractColumnNames, loadTableSchema } from './driverUtils';
 
 const SYSTEM_SCHEMAS = new Set(['pg_catalog', 'information_schema', 'pg_toast']);
@@ -20,8 +20,14 @@ export interface PgQueryResultLike {
   command?: string;
 }
 
+export interface PgClientLike {
+  query(sql: string, values?: unknown[]): Promise<PgQueryResultLike>;
+  release(): void;
+}
+
 export interface PgExecutor {
   query(sql: string, values?: unknown[]): Promise<PgQueryResultLike>;
+  connect?: () => Promise<PgClientLike>;
   end?: () => Promise<void>;
 }
 
@@ -233,10 +239,11 @@ export class PostgresDriver implements DatabaseDriver {
     schema: string,
     table: string,
     page = 1,
-    pageSize = 50
+    pageSize = 50,
+    sort?: PreviewSort
   ): Promise<TablePreviewResult> {
     const start = Date.now();
-    const { sql, limit } = buildPreviewQuery(schema, table, page, pageSize, 'postgres');
+    const { sql, limit } = buildPreviewQuery(schema, table, page, pageSize, 'postgres', sort);
     const countSql = buildCountQuery(schema, table, 'postgres');
 
     const [dataRes, countRes] = await Promise.all([
@@ -268,13 +275,31 @@ export class PostgresDriver implements DatabaseDriver {
       throw new Error('Query cannot be empty.');
     }
 
-    if (schema) {
-      await this.executor.query(`SET search_path TO ${escapeId(schema, 'postgres')}, public`);
-    }
+    const runOn = async (
+      runner: Pick<PgExecutor, 'query'>
+    ): Promise<[PgQueryResultLike, number]> => {
+      if (schema) {
+        await runner.query(`SET search_path TO ${escapeId(schema, 'postgres')}, public`);
+      }
+      const start = Date.now();
+      const res = await runner.query(trimmed);
+      return [res, Date.now() - start];
+    };
 
-    const start = Date.now();
-    const res = await this.executor.query(trimmed);
-    const executionMs = Date.now() - start;
+    let res: PgQueryResultLike;
+    let executionMs: number;
+
+    // Acquire a single pooled client when setting search_path so it stays scoped to this query
+    if (schema && this.executor.connect) {
+      const client = await this.executor.connect();
+      try {
+        [res, executionMs] = await runOn(client);
+      } finally {
+        client.release();
+      }
+    } else {
+      [res, executionMs] = await runOn(this.executor);
+    }
 
     const fields = res.fields ?? [];
     const isSelect = fields.length > 0 || res.command === 'SELECT' || res.command === 'SHOW';

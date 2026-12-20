@@ -1,5 +1,12 @@
 import { DbDialect } from '../types';
 
+export type SortDirection = 'ASC' | 'DESC';
+
+export interface PreviewSort {
+  column: string;
+  direction: SortDirection;
+}
+
 /**
  * Quotes an identifier according to the SQL dialect.
  * MySQL uses backticks; PostgreSQL and SQLite use double quotes.
@@ -13,8 +20,7 @@ export function escapeId(identifier: string, dialect: DbDialect = 'mysql'): stri
 
 /**
  * Builds a qualified table reference for the given dialect.
- * SQLite uses the bare table name (or main.table when needed);
- * PostgreSQL qualifies schema.table; MySQL qualifies database.table.
+ * SQLite uses the bare table name; PostgreSQL qualifies schema.table; MySQL qualifies database.table.
  */
 export function qualifyTable(
   database: string,
@@ -27,18 +33,45 @@ export function qualifyTable(
   return `${escapeId(database, dialect)}.${escapeId(table, dialect)}`;
 }
 
+/**
+ * Strips leading SQL line (`--`) and block (`/* ... *\/`) comments to inspect the first keyword.
+ */
+export function stripLeadingSqlComments(sql: string): string {
+  let rest = sql.trimStart();
+  while (true) {
+    if (rest.startsWith('--')) {
+      const nl = rest.indexOf('\n');
+      rest = nl === -1 ? '' : rest.slice(nl + 1).trimStart();
+    } else if (rest.startsWith('/*')) {
+      const end = rest.indexOf('*/');
+      rest = end === -1 ? '' : rest.slice(end + 2).trimStart();
+    } else {
+      break;
+    }
+  }
+  return rest.trim();
+}
+
 export function buildPreviewQuery(
   database: string,
   table: string,
   page: number,
   pageSize: number,
-  dialect: DbDialect = 'mysql'
+  dialect: DbDialect = 'mysql',
+  sort?: PreviewSort
 ): { sql: string; offset: number; limit: number } {
   const safeLimit = Math.max(1, Math.min(Math.floor(pageSize), 500));
   const safePage = Math.max(1, Math.floor(page));
   const offset = (safePage - 1) * safeLimit;
   const target = qualifyTable(database, table, dialect);
-  const sql = `SELECT * FROM ${target} LIMIT ${safeLimit} OFFSET ${offset}`;
+
+  let orderClause = '';
+  if (sort?.column) {
+    const dir: SortDirection = sort.direction === 'DESC' ? 'DESC' : 'ASC';
+    orderClause = ` ORDER BY ${escapeId(sort.column, dialect)} ${dir}`;
+  }
+
+  const sql = `SELECT * FROM ${target}${orderClause} LIMIT ${safeLimit} OFFSET ${offset}`;
   return { sql, offset, limit: safeLimit };
 }
 

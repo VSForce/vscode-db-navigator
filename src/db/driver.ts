@@ -8,6 +8,7 @@ import {
   TableSchema,
   TableSummary
 } from '../types';
+import { PreviewSort } from './sqlUtils';
 
 export interface DatabaseDriver {
   readonly dialect: DbDialect;
@@ -22,7 +23,8 @@ export interface DatabaseDriver {
     database: string,
     table: string,
     page?: number,
-    pageSize?: number
+    pageSize?: number,
+    sort?: PreviewSort
   ): Promise<TablePreviewResult>;
   executeQuery(sql: string, database?: string): Promise<QueryResult>;
   close(): Promise<void>;
