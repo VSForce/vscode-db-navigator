@@ -9,6 +9,7 @@ import {
 } from '../../types';
 import { DatabaseDriver } from '../driver';
 import { buildCountQuery, buildPreviewQuery, escapeId } from '../sqlUtils';
+import { extractColumnNames, loadTableSchema } from './driverUtils';
 
 const SYSTEM_SCHEMAS = new Set(['pg_catalog', 'information_schema', 'pg_toast']);
 
@@ -224,22 +225,8 @@ export class PostgresDriver implements DatabaseDriver {
     return `CREATE TABLE ${escapeId(schema, 'postgres')}.${escapeId(table, 'postgres')} (\n${lines.join(',\n')}\n);`;
   }
 
-  async getTableSchema(schema: string, table: string): Promise<TableSchema> {
-    const [columns, indexes, foreignKeys, createSql] = await Promise.all([
-      this.getColumns(schema, table),
-      this.getIndexes(schema, table),
-      this.getForeignKeys(schema, table),
-      this.getCreateTableSql(schema, table)
-    ]);
-
-    return {
-      database: schema,
-      table,
-      columns,
-      indexes,
-      foreignKeys,
-      createSql
-    };
+  getTableSchema(schema: string, table: string): Promise<TableSchema> {
+    return loadTableSchema(this, schema, table);
   }
 
   async previewTable(
@@ -257,11 +244,7 @@ export class PostgresDriver implements DatabaseDriver {
       this.executor.query(countSql)
     ]);
 
-    const columns = dataRes.fields && dataRes.fields.length > 0
-      ? dataRes.fields.map((f) => f.name)
-      : dataRes.rows.length > 0
-        ? Object.keys(dataRes.rows[0])
-        : [];
+    const columns = extractColumnNames(dataRes.fields, dataRes.rows);
 
     const totalRows = countRes.rows.length > 0
       ? Number(countRes.rows[0].total ?? 0)
@@ -306,11 +289,7 @@ export class PostgresDriver implements DatabaseDriver {
       };
     }
 
-    const columns = fields.length > 0
-      ? fields.map((f) => f.name)
-      : res.rows.length > 0
-        ? Object.keys(res.rows[0])
-        : [];
+    const columns = extractColumnNames(fields, res.rows);
 
     return {
       columns,

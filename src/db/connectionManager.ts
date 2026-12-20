@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as mysql from 'mysql2/promise';
-import { Pool as PgPool } from 'pg';
+import { Pool as PgPool, PoolConfig as PgPoolConfig } from 'pg';
 import { ConnectionConfig } from '../types';
 import { DatabaseDriver } from './driver';
 import { MySqlDriver } from './drivers/mysqlDriver';
@@ -11,6 +11,32 @@ import { normalizeDialect } from './sqlUtils';
 
 const STORAGE_KEY = 'dbNavigator.connections';
 const SECRET_PREFIX = 'dbNavigator.pw.';
+const CONNECT_TIMEOUT_MS = 8000;
+
+function buildPgConfig(config: ConnectionConfig, password: string): PgPoolConfig {
+  return {
+    host: config.host ?? '127.0.0.1',
+    port: config.port ?? 5432,
+    user: config.user ?? 'postgres',
+    password,
+    database: config.database || 'postgres',
+    ssl: config.ssl ? { rejectUnauthorized: false } : undefined,
+    max: 5,
+    connectionTimeoutMillis: CONNECT_TIMEOUT_MS
+  };
+}
+
+function buildMySqlConfig(config: ConnectionConfig, password: string): mysql.ConnectionOptions {
+  return {
+    host: config.host ?? '127.0.0.1',
+    port: config.port ?? 3306,
+    user: config.user ?? 'root',
+    password,
+    database: config.database || undefined,
+    ssl: config.ssl ? { rejectUnauthorized: false } : undefined,
+    connectTimeout: CONNECT_TIMEOUT_MS
+  };
+}
 
 export class ConnectionManager implements vscode.Disposable {
   private readonly drivers = new Map<string, DatabaseDriver>();
@@ -43,7 +69,7 @@ export class ConnectionManager implements vscode.Disposable {
     const idx = list.findIndex((c) => c.id === normalized.id);
     if (idx >= 0) {
       list[idx] = normalized;
-      // Close any existing open driver so updated credentials/settings take effect
+      // Close any open driver so updated credentials/settings take effect immediately
       await this.disconnect(normalized.id);
     } else {
       list.push(normalized);
@@ -89,39 +115,19 @@ export class ConnectionManager implements vscode.Disposable {
     const password = (await this.context.secrets.get(SECRET_PREFIX + config.id)) ?? '';
 
     if (config.dialect === 'postgres') {
-      const pool = new PgPool({
-        host: config.host ?? '127.0.0.1',
-        port: config.port ?? 5432,
-        user: config.user ?? 'postgres',
-        password,
-        database: config.database || 'postgres',
-        ssl: config.ssl ? { rejectUnauthorized: false } : undefined,
-        max: 5,
-        connectionTimeoutMillis: 8000
-      });
-
+      const pool = new PgPool(buildPgConfig(config, password));
       const client = await pool.connect();
       client.release();
-
       return new PostgresDriver(pool);
     }
 
-    // Default: MySQL / MariaDB
     const pool = mysql.createPool({
-      host: config.host ?? '127.0.0.1',
-      port: config.port ?? 3306,
-      user: config.user ?? 'root',
-      password,
-      database: config.database || undefined,
-      ssl: config.ssl ? { rejectUnauthorized: false } : undefined,
+      ...buildMySqlConfig(config, password),
       waitForConnections: true,
-      connectionLimit: 5,
-      connectTimeout: 8000
+      connectionLimit: 5
     });
-
     const conn = await pool.getConnection();
     conn.release();
-
     return new MySqlDriver(pool);
   }
 
@@ -145,15 +151,7 @@ export class ConnectionManager implements vscode.Disposable {
     }
 
     if (dialect === 'postgres') {
-      const pool = new PgPool({
-        host: config.host ?? '127.0.0.1',
-        port: config.port ?? 5432,
-        user: config.user ?? 'postgres',
-        password,
-        database: config.database || 'postgres',
-        ssl: config.ssl ? { rejectUnauthorized: false } : undefined,
-        connectionTimeoutMillis: 8000
-      });
+      const pool = new PgPool(buildPgConfig(config, password));
       try {
         await pool.query('SELECT 1');
       } finally {
@@ -162,15 +160,7 @@ export class ConnectionManager implements vscode.Disposable {
       return;
     }
 
-    const conn = await mysql.createConnection({
-      host: config.host ?? '127.0.0.1',
-      port: config.port ?? 3306,
-      user: config.user ?? 'root',
-      password,
-      database: config.database || undefined,
-      ssl: config.ssl ? { rejectUnauthorized: false } : undefined,
-      connectTimeout: 8000
-    });
+    const conn = await mysql.createConnection(buildMySqlConfig(config, password));
     try {
       await conn.ping();
     } finally {

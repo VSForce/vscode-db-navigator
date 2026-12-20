@@ -10,6 +10,7 @@ import {
 } from '../../types';
 import { DatabaseDriver } from '../driver';
 import { buildCountQuery, buildPreviewQuery, escapeId } from '../sqlUtils';
+import { extractColumnNames, loadTableSchema } from './driverUtils';
 
 const SYSTEM_DATABASES = new Set([
   'information_schema',
@@ -136,22 +137,8 @@ export class MySqlDriver implements DatabaseDriver {
     return String(list[0]['Create Table'] ?? list[0]['Create View'] ?? '');
   }
 
-  async getTableSchema(database: string, table: string): Promise<TableSchema> {
-    const [columns, indexes, foreignKeys, createSql] = await Promise.all([
-      this.getColumns(database, table),
-      this.getIndexes(database, table),
-      this.getForeignKeys(database, table),
-      this.getCreateTableSql(database, table)
-    ]);
-
-    return {
-      database,
-      table,
-      columns,
-      indexes,
-      foreignKeys,
-      createSql
-    };
+  getTableSchema(database: string, table: string): Promise<TableSchema> {
+    return loadTableSchema(this, database, table);
   }
 
   async previewTable(
@@ -170,12 +157,7 @@ export class MySqlDriver implements DatabaseDriver {
     ]);
 
     const rowList = rows as Record<string, unknown>[];
-    const fieldList = (fields as mysql.FieldPacket[] | undefined) ?? [];
-    const columns = fieldList.length > 0
-      ? fieldList.map((f) => f.name)
-      : rowList.length > 0
-        ? Object.keys(rowList[0])
-        : [];
+    const columns = extractColumnNames(fields as mysql.FieldPacket[] | undefined, rowList);
 
     const countArr = countRows as Array<Record<string, unknown>>;
     const totalRows = countArr.length > 0 ? Number(countArr[0].total ?? 0) : rowList.length;
@@ -219,12 +201,7 @@ export class MySqlDriver implements DatabaseDriver {
     }
 
     const rowList = rows as Record<string, unknown>[];
-    const fieldList = (fields as mysql.FieldPacket[] | undefined) ?? [];
-    const columns = fieldList.length > 0
-      ? fieldList.map((f) => f.name)
-      : rowList.length > 0
-        ? Object.keys(rowList[0])
-        : [];
+    const columns = extractColumnNames(fields as mysql.FieldPacket[] | undefined, rowList);
 
     return {
       columns,

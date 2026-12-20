@@ -12,6 +12,7 @@ import {
 } from '../../types';
 import { DatabaseDriver } from '../driver';
 import { buildCountQuery, buildPreviewQuery, escapeId } from '../sqlUtils';
+import { loadTableSchema } from './driverUtils';
 
 let sqlJsPromise: Promise<SqlJsStatic> | undefined;
 
@@ -163,22 +164,8 @@ export class SqliteDriver implements DatabaseDriver {
     return rows.length > 0 && rows[0].sql ? String(rows[0].sql) : '';
   }
 
-  async getTableSchema(database: string, table: string): Promise<TableSchema> {
-    const [columns, indexes, foreignKeys, createSql] = await Promise.all([
-      this.getColumns(database, table),
-      this.getIndexes(database, table),
-      this.getForeignKeys(database, table),
-      this.getCreateTableSql(database, table)
-    ]);
-
-    return {
-      database,
-      table,
-      columns,
-      indexes,
-      foreignKeys,
-      createSql
-    };
+  getTableSchema(database: string, table: string): Promise<TableSchema> {
+    return loadTableSchema(this, database, table);
   }
 
   async previewTable(
