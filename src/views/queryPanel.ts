@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { ConnectionManager } from '../db/connectionManager';
 import { getErrorMessage } from '../db/drivers/driverUtils';
+import { detectDangerousSql } from '../db/sqlUtils';
 import { QueryResult } from '../types';
 import { exportRows, renderDataTable } from './webviewHelpers';
 import {
@@ -31,6 +32,11 @@ export class QueryPanel {
       if (msg.type === 'run' && typeof msg.sql === 'string') {
         this.sqlText = msg.sql;
         await this.runQuery(msg.sql);
+      } else if (msg.type === 'clear') {
+        this.sqlText = '';
+        this.lastResult = undefined;
+        this.lastError = undefined;
+        this.render();
       } else if (msg.type === 'exportCsv' && this.lastResult) {
         await exportRows('csv', this.lastResult.columns, this.lastResult.rows);
       } else if (msg.type === 'exportJson' && this.lastResult) {
@@ -66,6 +72,18 @@ export class QueryPanel {
   }
 
   private async runQuery(sql: string): Promise<void> {
+    const dangerReason = detectDangerousSql(sql);
+    if (dangerReason) {
+      const confirm = await vscode.window.showWarningMessage(
+        `Potentially destructive SQL: ${dangerReason} Run anyway?`,
+        { modal: true },
+        'Run Query'
+      );
+      if (confirm !== 'Run Query') {
+        return;
+      }
+    }
+
     this.lastError = undefined;
     try {
       const driver = await this.connectionManager.getDriver(this.connectionId);
@@ -154,6 +172,7 @@ export class QueryPanel {
     </div>
     <div class="toolbar">
       ${this.history.length > 0 ? `<select id="historySelect"><option value="">Recent queries...</option>${historyOptions}</select>` : ''}
+      <button class="secondary" id="clearBtn">Clear</button>
       <button id="runBtn">Run Query (Ctrl+Enter)</button>
     </div>
   </header>
@@ -174,6 +193,9 @@ export class QueryPanel {
     };
 
     document.getElementById('runBtn')?.addEventListener('click', triggerRun);
+    document.getElementById('clearBtn')?.addEventListener('click', () => {
+      vscode.postMessage({ type: 'clear' });
+    });
     sqlInput?.addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
         e.preventDefault();
