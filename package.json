@@ -69,12 +69,41 @@
         "title": "Disconnect",
         "category": "DB Navigator",
         "icon": "$(debug-disconnect)"
+      },
+      {
+        "command": "dbNavigator.previewTable",
+        "title": "Preview Table Data",
+        "category": "DB Navigator",
+        "icon": "$(table)"
+      },
+      {
+        "command": "dbNavigator.inspectSchema",
+        "title": "Inspect Table Schema",
+        "category": "DB Navigator",
+        "icon": "$(symbol-structure)"
+      },
+      {
+        "command": "dbNavigator.newQuery",
+        "title": "New SQL Query",
+        "category": "DB Navigator",
+        "icon": "$(terminal)"
+      },
+      {
+        "command": "dbNavigator.runSelection",
+        "title": "Run Selected SQL",
+        "category": "DB Navigator",
+        "icon": "$(play)"
       }
     ],
     "menus": {
       "view/title": [
         {
           "command": "dbNavigator.addConnection",
+          "when": "view == dbNavigator.explorer",
+          "group": "navigation"
+        },
+        {
+          "command": "dbNavigator.newQuery",
           "when": "view == dbNavigator.explorer",
           "group": "navigation"
         },
@@ -86,14 +115,31 @@
       ],
       "view/item/context": [
         {
+          "command": "dbNavigator.newQuery",
+          "when": "view == dbNavigator.explorer && (viewItem == connection || viewItem == connection-connected || viewItem == database || viewItem == table)",
+          "group": "inline@1"
+        },
+        {
+          "command": "dbNavigator.inspectSchema",
+          "when": "view == dbNavigator.explorer && viewItem == table",
+          "group": "inline@2"
+        },
+        {
           "command": "dbNavigator.disconnect",
           "when": "view == dbNavigator.explorer && viewItem == connection-connected",
-          "group": "inline"
+          "group": "inline@3"
         },
         {
           "command": "dbNavigator.removeConnection",
           "when": "view == dbNavigator.explorer && (viewItem == connection || viewItem == connection-connected)",
-          "group": "inline"
+          "group": "inline@4"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "dbNavigator.runSelection",
+          "when": "editorLangId == sql",
+          "group": "navigation"
         }
       ]
     }
