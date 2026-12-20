@@ -39,10 +39,13 @@ A lightweight VS Code extension for browsing MySQL, PostgreSQL, and SQLite datab
 | Command | Where to find it |
 | --- | --- |
 | `DB Navigator: Add Database Connection` | Sidebar title bar (`+`) or Command Palette |
+| `DB Navigator: Edit Connection` | Context menu on a connection node |
+| `DB Navigator: Test Connection` | Inline action on a connection node |
 | `DB Navigator: Refresh` | Sidebar title bar |
 | `DB Navigator: New SQL Query` | Sidebar title bar or right-click a connection / database / table |
 | `DB Navigator: Preview Table Data` | Click a table in the tree |
 | `DB Navigator: Inspect Table Schema` | Inline action on a table node |
+| `DB Navigator: Copy Qualified Table Name` | Context menu on a table node |
 | `DB Navigator: Run Selected SQL` | Editor context menu inside `.sql` files |
 | `DB Navigator: Disconnect` / `Remove Connection` | Inline actions on a connection node |
 

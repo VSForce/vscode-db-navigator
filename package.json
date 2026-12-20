@@ -2,7 +2,7 @@
   "name": "db-navigator",
   "displayName": "DB Navigator",
   "description": "Browse MySQL, PostgreSQL, and SQLite databases, inspect table schemas, preview rows, and run SQL queries inside VS Code.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "publisher": "k1yr5",
   "icon": "resources/icon.png",
   "license": "MIT",
