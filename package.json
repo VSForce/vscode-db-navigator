@@ -56,6 +56,12 @@
         "icon": "$(add)"
       },
       {
+        "command": "dbNavigator.editConnection",
+        "title": "Edit Connection",
+        "category": "DB Navigator",
+        "icon": "$(edit)"
+      },
+      {
         "command": "dbNavigator.refresh",
         "title": "Refresh",
         "category": "DB Navigator",
@@ -142,6 +148,11 @@
           "command": "dbNavigator.disconnect",
           "when": "view == dbNavigator.explorer && viewItem == connection-connected",
           "group": "inline@3"
+        },
+        {
+          "command": "dbNavigator.editConnection",
+          "when": "view == dbNavigator.explorer && (viewItem == connection || viewItem == connection-connected)",
+          "group": "1_manage@1"
         },
         {
           "command": "dbNavigator.removeConnection",

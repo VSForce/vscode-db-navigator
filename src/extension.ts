@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import { ConnectionManager } from './db/connectionManager';
 import { getErrorMessage } from './db/drivers/driverUtils';
 import { buildDefaultSelectQuery } from './db/sqlUtils';
-import { pickConnection, promptForConnection } from './views/connectionPrompts';
+import { pickConnection, promptEditConnection, promptForConnection } from './views/connectionPrompts';
 import { DbTreeItem, DbTreeProvider } from './views/dbTreeProvider';
 import { QueryPanel } from './views/queryPanel';
 import { SchemaPanel } from './views/schemaPanel';
@@ -23,6 +23,15 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('dbNavigator.addConnection', async () => {
       const added = await promptForConnection(connectionManager);
       if (added) {
+        treeProvider.refresh();
+      }
+    }),
+    vscode.commands.registerCommand('dbNavigator.editConnection', async (item?: DbTreeItem) => {
+      if (!item?.connectionId) {
+        return;
+      }
+      const updated = await promptEditConnection(connectionManager, item.connectionId);
+      if (updated) {
         treeProvider.refresh();
       }
     }),
