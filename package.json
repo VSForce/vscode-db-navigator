@@ -57,8 +57,46 @@
         "title": "Refresh",
         "category": "DB Navigator",
         "icon": "$(refresh)"
+      },
+      {
+        "command": "dbNavigator.removeConnection",
+        "title": "Remove Connection",
+        "category": "DB Navigator",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "dbNavigator.disconnect",
+        "title": "Disconnect",
+        "category": "DB Navigator",
+        "icon": "$(debug-disconnect)"
       }
-    ]
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "dbNavigator.addConnection",
+          "when": "view == dbNavigator.explorer",
+          "group": "navigation"
+        },
+        {
+          "command": "dbNavigator.refresh",
+          "when": "view == dbNavigator.explorer",
+          "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "dbNavigator.disconnect",
+          "when": "view == dbNavigator.explorer && viewItem == connection-connected",
+          "group": "inline"
+        },
+        {
+          "command": "dbNavigator.removeConnection",
+          "when": "view == dbNavigator.explorer && (viewItem == connection || viewItem == connection-connected)",
+          "group": "inline"
+        }
+      ]
+    }
   },
   "scripts": {
     "build": "node esbuild.mjs",
