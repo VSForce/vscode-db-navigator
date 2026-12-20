@@ -68,6 +68,12 @@
         "icon": "$(trash)"
       },
       {
+        "command": "dbNavigator.testConnection",
+        "title": "Test Connection",
+        "category": "DB Navigator",
+        "icon": "$(plug)"
+      },
+      {
         "command": "dbNavigator.disconnect",
         "title": "Disconnect",
         "category": "DB Navigator",
@@ -125,6 +131,11 @@
         {
           "command": "dbNavigator.inspectSchema",
           "when": "view == dbNavigator.explorer && viewItem == table",
+          "group": "inline@2"
+        },
+        {
+          "command": "dbNavigator.testConnection",
+          "when": "view == dbNavigator.explorer && (viewItem == connection || viewItem == connection-connected)",
           "group": "inline@2"
         },
         {

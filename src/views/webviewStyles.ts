@@ -135,6 +135,13 @@ export function getBaseStyles(): string {
       font-weight: 600;
       z-index: 1;
     }
+    th.sortable {
+      cursor: pointer;
+      user-select: none;
+    }
+    th.sortable:hover {
+      background: var(--vscode-list-hoverBackground, #2a2d2e);
+    }
     tr:hover td {
       background: var(--vscode-list-hoverBackground, #2a2d2e);
     }

@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { ConnectionManager } from './db/connectionManager';
+import { getErrorMessage } from './db/drivers/driverUtils';
 import { buildDefaultSelectQuery } from './db/sqlUtils';
 import { pickConnection, promptForConnection } from './views/connectionPrompts';
 import { DbTreeItem, DbTreeProvider } from './views/dbTreeProvider';
@@ -40,6 +41,20 @@ export function activate(context: vscode.ExtensionContext): void {
       if (confirm === 'Remove') {
         await connectionManager.removeConnection(item.connectionId);
         treeProvider.refresh();
+      }
+    }),
+    vscode.commands.registerCommand('dbNavigator.testConnection', async (item?: DbTreeItem) => {
+      if (!item?.connectionId) {
+        return;
+      }
+      try {
+        await vscode.window.withProgress(
+          { location: vscode.ProgressLocation.Notification, title: `Testing "${item.label}"...` },
+          () => connectionManager.testSavedConnection(item.connectionId!)
+        );
+        vscode.window.showInformationMessage(`Connection "${item.label}" succeeded.`);
+      } catch (err) {
+        vscode.window.showErrorMessage(`Connection "${item.label}" failed: ${getErrorMessage(err)}`);
       }
     }),
     vscode.commands.registerCommand('dbNavigator.disconnect', async (item?: DbTreeItem) => {

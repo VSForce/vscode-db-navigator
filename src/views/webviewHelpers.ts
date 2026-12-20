@@ -1,13 +1,24 @@
 import * as vscode from 'vscode';
-import { formatCellValue, toCsv } from '../db/sqlUtils';
+import { formatCellValue, PreviewSort, toCsv } from '../db/sqlUtils';
 import { escapeHtml, getBaseStyles } from './webviewStyles';
 
 export function renderDataTable(
   columns: string[],
   rows: Record<string, unknown>[],
-  emptyMessage: string
+  emptyMessage: string,
+  sort?: PreviewSort,
+  sortable = false
 ): string {
-  const headHtml = columns.map((c) => `<th>${escapeHtml(c)}</th>`).join('');
+  const headHtml = columns
+    .map((c) => {
+      if (!sortable) {
+        return `<th>${escapeHtml(c)}</th>`;
+      }
+      const isActive = sort?.column === c;
+      const indicator = isActive ? (sort.direction === 'ASC' ? ' ▲' : ' ▼') : '';
+      return `<th class="sortable" data-col="${escapeHtml(c)}" title="Sort by ${escapeHtml(c)}">${escapeHtml(c)}${indicator}</th>`;
+    })
+    .join('');
   const bodyHtml = rows.length === 0
     ? `<tr><td colspan="${Math.max(1, columns.length)}" class="empty-state">${escapeHtml(emptyMessage)}</td></tr>`
     : rows

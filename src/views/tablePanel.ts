@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { ConnectionManager } from '../db/connectionManager';
 import { getErrorMessage } from '../db/drivers/driverUtils';
+import { PreviewSort } from '../db/sqlUtils';
 import { TablePreviewResult } from '../types';
 import { exportRows, renderDataTable, renderErrorHtml, renderLoadingHtml } from './webviewHelpers';
 import { buildCspMeta, createNonce, escapeHtml, getBaseStyles } from './webviewStyles';
@@ -10,6 +11,7 @@ export class TablePanel {
 
   private page = 1;
   private pageSize = 50;
+  private sort?: PreviewSort;
   private lastResult?: TablePreviewResult;
 
   private constructor(
@@ -25,7 +27,7 @@ export class TablePanel {
       TablePanel.panels.delete(key);
     });
 
-    this.panel.webview.onDidReceiveMessage(async (msg: { type: string; page?: number; pageSize?: number }) => {
+    this.panel.webview.onDidReceiveMessage(async (msg: { type: string; page?: number; pageSize?: number; column?: string }) => {
       if (msg.type === 'refresh') {
         await this.load();
       } else if (msg.type === 'paginate' && typeof msg.page === 'number') {
@@ -33,6 +35,20 @@ export class TablePanel {
         if (typeof msg.pageSize === 'number') {
           this.pageSize = msg.pageSize;
         }
+        await this.load();
+      } else if (msg.type === 'sort' && typeof msg.column === 'string') {
+        // Validate against known columns from the current result
+        if (!this.lastResult?.columns.includes(msg.column)) {
+          return;
+        }
+        if (this.sort?.column === msg.column) {
+          this.sort = this.sort.direction === 'ASC'
+            ? { column: msg.column, direction: 'DESC' }
+            : undefined;
+        } else {
+          this.sort = { column: msg.column, direction: 'ASC' };
+        }
+        this.page = 1;
         await this.load();
       } else if (msg.type === 'exportCsv' && this.lastResult) {
         await exportRows('csv', this.lastResult.columns, this.lastResult.rows);
@@ -78,13 +94,13 @@ export class TablePanel {
 
     try {
       const driver = await this.connectionManager.getDriver(this.connectionId);
-      let res = await driver.previewTable(this.database, this.table, this.page, this.pageSize);
+      let res = await driver.previewTable(this.database, this.table, this.page, this.pageSize, this.sort);
 
       // Clamp page if rows were deleted and current page is past the end
       const totalPages = Math.max(1, Math.ceil(res.totalRows / res.pageSize));
       if (this.page > totalPages) {
         this.page = totalPages;
-        res = await driver.previewTable(this.database, this.table, this.page, this.pageSize);
+        res = await driver.previewTable(this.database, this.table, this.page, this.pageSize, this.sort);
       }
 
       this.lastResult = res;
@@ -97,7 +113,7 @@ export class TablePanel {
   private renderResult(res: TablePreviewResult): string {
     const nonce = createNonce();
     const totalPages = Math.max(1, Math.ceil(res.totalRows / res.pageSize));
-    const tableHtml = renderDataTable(res.columns, res.rows, 'No rows on this page.');
+    const tableHtml = renderDataTable(res.columns, res.rows, 'No rows on this page.', this.sort, true);
 
     return `<!DOCTYPE html>
 <html>
@@ -148,6 +164,14 @@ export class TablePanel {
     });
     document.getElementById('jsonBtn')?.addEventListener('click', () => {
       vscode.postMessage({ type: 'exportJson' });
+    });
+    document.querySelectorAll('th.sortable').forEach((th) => {
+      th.addEventListener('click', () => {
+        const column = th.getAttribute('data-col');
+        if (column) {
+          vscode.postMessage({ type: 'sort', column });
+        }
+      });
     });
   </script>
 </body>

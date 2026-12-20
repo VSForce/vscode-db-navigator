@@ -168,6 +168,17 @@ export class ConnectionManager implements vscode.Disposable {
     }
   }
 
+  async testSavedConnection(id: string): Promise<void> {
+    const config = this.getConnectionById(id);
+    if (!config) {
+      throw new Error(`Connection "${id}" not found.`);
+    }
+    const password = config.dialect === 'sqlite'
+      ? ''
+      : (await this.context.secrets.get(SECRET_PREFIX + id)) ?? '';
+    await this.testConnection(config, password);
+  }
+
   async disconnect(id: string): Promise<void> {
     const driver = this.drivers.get(id);
     if (!driver) {
