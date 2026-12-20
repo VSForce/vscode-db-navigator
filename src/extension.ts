@@ -112,12 +112,15 @@ export function activate(context: vscode.ExtensionContext): void {
     connectionManager,
     treeView,
     vscode.commands.registerCommand('dbNavigator.addConnection', async () => {
-      await promptForConnection(connectionManager);
+      const added = await promptForConnection(connectionManager);
+      if (added) {
+        treeProvider.refresh();
+      }
     }),
     vscode.commands.registerCommand('dbNavigator.refresh', () => {
       treeProvider.refresh();
     }),
-    vscode.commands.registerCommand('dbNavigator.deleteConnection', async (item?: DbTreeItem) => {
+    vscode.commands.registerCommand('dbNavigator.removeConnection', async (item?: DbTreeItem) => {
       if (!item?.connectionId) {
         return;
       }
