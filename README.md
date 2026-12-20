@@ -1,3 +1,7 @@
+<p align="left">
+  <img src="resources/icon.png" alt="DB Navigator icon" width="72" height="72" />
+</p>
+
 # DB Navigator
 
 A lightweight VS Code extension for browsing MySQL databases, inspecting table schemas, previewing rows, and running SQL queries without switching to a separate client.

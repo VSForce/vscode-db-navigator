@@ -4,6 +4,7 @@
   "description": "Browse MySQL databases, inspect table schemas, preview rows, and run SQL queries inside VS Code.",
   "version": "0.1.0",
   "publisher": "k1yr5",
+  "icon": "resources/icon.png",
   "license": "MIT",
   "repository": {
     "type": "git",
