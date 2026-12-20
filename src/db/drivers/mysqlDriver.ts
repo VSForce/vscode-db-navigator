@@ -7,8 +7,9 @@ import {
   TablePreviewResult,
   TableSchema,
   TableSummary
-} from '../types';
-import { buildCountQuery, buildPreviewQuery, escapeId } from './sqlUtils';
+} from '../../types';
+import { DatabaseDriver } from '../driver';
+import { buildCountQuery, buildPreviewQuery, escapeId } from '../sqlUtils';
 
 const SYSTEM_DATABASES = new Set([
   'information_schema',
@@ -17,12 +18,15 @@ const SYSTEM_DATABASES = new Set([
   'sys'
 ]);
 
-export interface QueryExecutor {
+export interface MySqlExecutor {
   query(sql: string, values?: unknown[]): Promise<[unknown, unknown]>;
+  end?: () => Promise<void>;
 }
 
-export class MySqlClient {
-  constructor(private readonly executor: QueryExecutor) {}
+export class MySqlDriver implements DatabaseDriver {
+  readonly dialect = 'mysql' as const;
+
+  constructor(private readonly executor: MySqlExecutor) {}
 
   async listDatabases(includeSystem = false): Promise<string[]> {
     const [rows] = await this.executor.query('SHOW DATABASES');
@@ -123,7 +127,7 @@ export class MySqlClient {
 
   async getCreateTableSql(database: string, table: string): Promise<string> {
     const [rows] = await this.executor.query(
-      `SHOW CREATE TABLE ${escapeId(database)}.${escapeId(table)}`
+      `SHOW CREATE TABLE ${escapeId(database, 'mysql')}.${escapeId(table, 'mysql')}`
     );
     const list = rows as Array<Record<string, unknown>>;
     if (!list.length) {
@@ -157,8 +161,8 @@ export class MySqlClient {
     pageSize = 50
   ): Promise<TablePreviewResult> {
     const start = Date.now();
-    const { sql, limit } = buildPreviewQuery(database, table, page, pageSize);
-    const countSql = buildCountQuery(database, table);
+    const { sql, limit } = buildPreviewQuery(database, table, page, pageSize, 'mysql');
+    const countSql = buildCountQuery(database, table, 'mysql');
 
     const [[rows, fields], [countRows]] = await Promise.all([
       this.executor.query(sql),
@@ -195,7 +199,7 @@ export class MySqlClient {
     }
 
     if (database) {
-      await this.executor.query(`USE ${escapeId(database)}`);
+      await this.executor.query(`USE ${escapeId(database, 'mysql')}`);
     }
 
     const start = Date.now();
@@ -228,5 +232,11 @@ export class MySqlClient {
       executionMs,
       isSelect: true
     };
+  }
+
+  async close(): Promise<void> {
+    if (this.executor.end) {
+      await this.executor.end();
+    }
   }
 }

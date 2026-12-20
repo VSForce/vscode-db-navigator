@@ -1,11 +1,17 @@
+export type DbDialect = 'mysql' | 'postgres' | 'sqlite';
+
 export interface ConnectionConfig {
   id: string;
   name: string;
-  host: string;
-  port: number;
-  user: string;
+  dialect: DbDialect;
+  // Network databases (mysql, postgres)
+  host?: string;
+  port?: number;
+  user?: string;
   database?: string;
   ssl?: boolean;
+  // File-based databases (sqlite)
+  filePath?: string;
 }
 
 export interface TableSummary {

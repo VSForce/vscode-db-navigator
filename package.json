@@ -1,8 +1,8 @@
 {
   "name": "db-navigator",
   "displayName": "DB Navigator",
-  "description": "Browse MySQL databases, inspect table schemas, preview rows, and run SQL queries inside VS Code.",
-  "version": "0.1.0",
+  "description": "Browse MySQL, PostgreSQL, and SQLite databases, inspect table schemas, preview rows, and run SQL queries inside VS Code.",
+  "version": "0.2.0",
   "publisher": "k1yr5",
   "icon": "resources/icon.png",
   "license": "MIT",
@@ -19,6 +19,8 @@
   ],
   "keywords": [
     "mysql",
+    "postgresql",
+    "sqlite",
     "database",
     "sql",
     "schema",
@@ -49,7 +51,7 @@
     "commands": [
       {
         "command": "dbNavigator.addConnection",
-        "title": "Add MySQL Connection",
+        "title": "Add Database Connection",
         "category": "DB Navigator",
         "icon": "$(add)"
       },
@@ -154,10 +156,14 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "mysql2": "^3.11.5"
+    "mysql2": "^3.11.5",
+    "pg": "^8.23.1",
+    "sql.js": "^1.17.0"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
+    "@types/pg": "^8.23.1",
+    "@types/sql.js": "^1.16.1",
     "@types/vscode": "^1.85.0",
     "esbuild": "^0.24.2",
     "typescript": "^5.7.2",
