@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { renderDataTable, renderErrorHtml, renderLoadingHtml } from '../src/views/webviewHelpers';
+import {
+  renderDataTable,
+  renderErrorHtml,
+  renderLoadingHtml,
+  schemaToMarkdown
+} from '../src/views/webviewHelpers';
 
 describe('webviewHelpers', () => {
   it('escapes HTML in headers and cells and renders NULL badges', () => {
@@ -35,5 +40,48 @@ describe('webviewHelpers', () => {
   it('escapes loading and error status pages', () => {
     expect(renderLoadingHtml('Loading <b>db</b>...')).toContain('Loading &lt;b&gt;db&lt;/b&gt;...');
     expect(renderErrorHtml('db.tbl', 'ERR <bad>')).toContain('ERR &lt;bad&gt;');
+  });
+
+  it('formats a TableSchema as a Markdown table with foreign keys', () => {
+    const md = schemaToMarkdown({
+      database: 'shop',
+      table: 'orders',
+      columns: [
+        {
+          name: 'id',
+          dataType: 'bigint',
+          columnType: 'bigint unsigned',
+          nullable: false,
+          defaultValue: null,
+          key: 'PRI',
+          extra: 'auto_increment',
+          comment: ''
+        },
+        {
+          name: 'user_id',
+          dataType: 'bigint',
+          columnType: 'bigint unsigned',
+          nullable: false,
+          defaultValue: null,
+          key: 'MUL',
+          extra: '',
+          comment: ''
+        }
+      ],
+      indexes: [],
+      foreignKeys: [
+        {
+          constraintName: 'fk_orders_user',
+          columnName: 'user_id',
+          referencedTable: 'users',
+          referencedColumn: 'id'
+        }
+      ],
+      createSql: ''
+    });
+
+    expect(md).toContain('### shop.orders');
+    expect(md).toContain('| `id` | `bigint unsigned` | NO | PRI | NULL |');
+    expect(md).toContain('`user_id` -> `users.id` (`fk_orders_user`)');
   });
 });

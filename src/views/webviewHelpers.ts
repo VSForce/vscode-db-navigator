@@ -1,6 +1,32 @@
 import * as vscode from 'vscode';
 import { formatCellValue, PreviewSort, toCsv } from '../db/sqlUtils';
+import { TableSchema } from '../types';
 import { escapeHtml, getBaseStyles } from './webviewStyles';
+
+export function schemaToMarkdown(schema: TableSchema): string {
+  const esc = (s: string): string => s.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+  const lines: string[] = [
+    `### ${schema.database}.${schema.table}`,
+    '',
+    '| Column | Type | Nullable | Key | Default |',
+    '| --- | --- | --- | --- | --- |'
+  ];
+
+  for (const col of schema.columns) {
+    lines.push(
+      `| \`${esc(col.name)}\` | \`${esc(col.columnType)}\` | ${col.nullable ? 'YES' : 'NO'} | ${col.key || '-'} | ${col.defaultValue === null ? 'NULL' : esc(col.defaultValue)} |`
+    );
+  }
+
+  if (schema.foreignKeys.length > 0) {
+    lines.push('', '**Foreign Keys:**');
+    for (const fk of schema.foreignKeys) {
+      lines.push(`- \`${fk.columnName}\` -> \`${fk.referencedTable}.${fk.referencedColumn}\` (\`${fk.constraintName}\`)`);
+    }
+  }
+
+  return lines.join('\n');
+}
 
 export function renderDataTable(
   columns: string[],

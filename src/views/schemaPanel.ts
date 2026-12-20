@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import { ConnectionManager } from '../db/connectionManager';
 import { getErrorMessage } from '../db/drivers/driverUtils';
 import { TableSchema } from '../types';
-import { renderErrorHtml, renderLoadingHtml } from './webviewHelpers';
+import { renderErrorHtml, renderLoadingHtml, schemaToMarkdown } from './webviewHelpers';
 import { buildCspMeta, createNonce, escapeHtml, getBaseStyles } from './webviewStyles';
 
 export class SchemaPanel {
@@ -30,6 +30,9 @@ export class SchemaPanel {
         if (msg.type === 'copyDdl') {
           await vscode.env.clipboard.writeText(schema.createSql);
           vscode.window.showInformationMessage('Copied CREATE TABLE DDL to clipboard.');
+        } else if (msg.type === 'copyMarkdown') {
+          await vscode.env.clipboard.writeText(schemaToMarkdown(schema));
+          vscode.window.showInformationMessage('Copied table schema as Markdown.');
         }
       });
 
@@ -100,6 +103,7 @@ export class SchemaPanel {
       <div class="meta">${schema.columns.length} columns &middot; ${schema.indexes.length} indexes &middot; ${schema.foreignKeys.length} foreign keys</div>
     </div>
     <div class="toolbar">
+      <button class="secondary" id="copyMdBtn">Copy Markdown</button>
       <button class="secondary" id="copyDdlBtn">Copy DDL</button>
     </div>
   </header>
@@ -157,6 +161,9 @@ export class SchemaPanel {
     const vscode = acquireVsCodeApi();
     document.getElementById('copyDdlBtn')?.addEventListener('click', () => {
       vscode.postMessage({ type: 'copyDdl' });
+    });
+    document.getElementById('copyMdBtn')?.addEventListener('click', () => {
+      vscode.postMessage({ type: 'copyMarkdown' });
     });
   </script>
 </body>

@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { ConnectionManager } from './db/connectionManager';
 import { getErrorMessage } from './db/drivers/driverUtils';
-import { buildDefaultSelectQuery } from './db/sqlUtils';
+import { buildDefaultSelectQuery, qualifyTable } from './db/sqlUtils';
 import { pickConnection, promptEditConnection, promptForConnection } from './views/connectionPrompts';
 import { DbTreeItem, DbTreeProvider } from './views/dbTreeProvider';
 import { QueryPanel } from './views/queryPanel';
@@ -85,6 +85,15 @@ export function activate(context: vscode.ExtensionContext): void {
         return;
       }
       await SchemaPanel.show(connectionManager, item.connectionId, item.database, item.table);
+    }),
+    vscode.commands.registerCommand('dbNavigator.copyTableName', async (item?: DbTreeItem) => {
+      if (!item?.connectionId || !item.database || !item.table) {
+        return;
+      }
+      const cfg = connectionManager.getConnectionById(item.connectionId);
+      const qualified = qualifyTable(item.database, item.table, cfg?.dialect ?? 'mysql');
+      await vscode.env.clipboard.writeText(qualified);
+      vscode.window.setStatusBarMessage(`DB Navigator: Copied ${qualified}`, 2000);
     }),
     vscode.commands.registerCommand('dbNavigator.newQuery', async (item?: DbTreeItem) => {
       let connectionId = item?.connectionId;

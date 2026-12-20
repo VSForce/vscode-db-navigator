@@ -98,6 +98,12 @@
         "icon": "$(symbol-structure)"
       },
       {
+        "command": "dbNavigator.copyTableName",
+        "title": "Copy Qualified Table Name",
+        "category": "DB Navigator",
+        "icon": "$(copy)"
+      },
+      {
         "command": "dbNavigator.newQuery",
         "title": "New SQL Query",
         "category": "DB Navigator",
@@ -138,6 +144,11 @@
           "command": "dbNavigator.inspectSchema",
           "when": "view == dbNavigator.explorer && viewItem == table",
           "group": "inline@2"
+        },
+        {
+          "command": "dbNavigator.copyTableName",
+          "when": "view == dbNavigator.explorer && viewItem == table",
+          "group": "1_copy@1"
         },
         {
           "command": "dbNavigator.testConnection",
