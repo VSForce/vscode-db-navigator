@@ -6,6 +6,14 @@
   "publisher": "k1yr5",
   "icon": "resources/icon.png",
   "license": "MIT",
+  "homepage": "https://github.com/k1yr5/vscode-db-navigator#readme",
+  "bugs": {
+    "url": "https://github.com/k1yr5/vscode-db-navigator/issues"
+  },
+  "galleryBanner": {
+    "color": "#0f172a",
+    "theme": "dark"
+  },
   "repository": {
     "type": "git",
     "url": "https://github.com/k1yr5/vscode-db-navigator.git"

@@ -4,6 +4,10 @@
 
 # DB Navigator
 
+[![CI](https://github.com/k1yr5/vscode-db-navigator/actions/workflows/ci.yml/badge.svg)](https://github.com/k1yr5/vscode-db-navigator/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/k1yr5/vscode-db-navigator)](https://github.com/k1yr5/vscode-db-navigator/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 A lightweight VS Code extension for browsing MySQL, PostgreSQL, and SQLite databases, inspecting table schemas, previewing rows, and running SQL queries without switching to a separate client.
 
 ## Supported engines
