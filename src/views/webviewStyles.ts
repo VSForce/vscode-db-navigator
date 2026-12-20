@@ -1,3 +1,5 @@
+import * as crypto from 'crypto';
+
 export function escapeHtml(input: string): string {
   return input
     .replace(/&/g, '&amp;')
@@ -5,6 +7,22 @@ export function escapeHtml(input: string): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+export function createNonce(): string {
+  return crypto.randomBytes(16).toString('base64');
+}
+
+export function buildCspMeta(nonce: string): string {
+  return `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';" />`;
+}
+
+/**
+ * Safely serializes JSON for embedding inside an inline <script> tag,
+ * preventing </script> breakout sequences.
+ */
+export function safeJsonForScript(value: unknown): string {
+  return JSON.stringify(value).replace(/</g, '\\u003c');
 }
 
 export function getBaseStyles(): string {

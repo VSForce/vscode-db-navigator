@@ -1,8 +1,7 @@
 import * as vscode from 'vscode';
 import { ConnectionManager } from '../db/connectionManager';
-import { MySqlClient } from '../db/mysqlClient';
 import { TableSchema } from '../types';
-import { escapeHtml, getBaseStyles } from './webviewStyles';
+import { buildCspMeta, createNonce, escapeHtml, getBaseStyles } from './webviewStyles';
 
 export class SchemaPanel {
   static async show(
@@ -18,13 +17,12 @@ export class SchemaPanel {
       { enableScripts: true }
     );
 
-    panel.webview.html = `<!DOCTYPE html><html><head><style>${getBaseStyles()}</style></head>
+    panel.webview.html = `<!DOCTYPE html><html><head><meta charset="UTF-8" /><style>${getBaseStyles()}</style></head>
       <body><div class="empty-state">Inspecting schema for ${escapeHtml(database)}.${escapeHtml(table)}...</div></body></html>`;
 
     try {
-      const pool = await connectionManager.getPool(connectionId);
-      const client = new MySqlClient(pool);
-      const schema = await client.getTableSchema(database, table);
+      const driver = await connectionManager.getDriver(connectionId);
+      const schema = await driver.getTableSchema(database, table);
 
       panel.webview.onDidReceiveMessage(async (msg: { type: string }) => {
         if (msg.type === 'copyDdl') {
@@ -36,12 +34,13 @@ export class SchemaPanel {
       panel.webview.html = SchemaPanel.render(schema);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      panel.webview.html = `<!DOCTYPE html><html><head><style>${getBaseStyles()}</style></head>
+      panel.webview.html = `<!DOCTYPE html><html><head><meta charset="UTF-8" /><style>${getBaseStyles()}</style></head>
         <body><div class="error-box">${escapeHtml(msg)}</div></body></html>`;
     }
   }
 
   private static render(schema: TableSchema): string {
+    const nonce = createNonce();
     const colRows = schema.columns
       .map((c) => {
         const keyBadge = c.key === 'PRI'
@@ -91,6 +90,7 @@ export class SchemaPanel {
 <html>
 <head>
   <meta charset="UTF-8" />
+  ${buildCspMeta(nonce)}
   <style>${getBaseStyles()}</style>
 </head>
 <body>
@@ -153,7 +153,7 @@ export class SchemaPanel {
   <h2>DDL</h2>
   <pre class="ddl">${escapeHtml(schema.createSql || '-- DDL unavailable')}</pre>
 
-  <script>
+  <script nonce="${nonce}">
     const vscode = acquireVsCodeApi();
     document.getElementById('copyDdlBtn')?.addEventListener('click', () => {
       vscode.postMessage({ type: 'copyDdl' });

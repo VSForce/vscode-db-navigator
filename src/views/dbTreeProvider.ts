@@ -1,9 +1,15 @@
 import * as vscode from 'vscode';
+import * as path from 'path';
 import { ConnectionManager } from '../db/connectionManager';
-import { MySqlClient } from '../db/mysqlClient';
-import { ColumnInfo, ConnectionConfig, TableSummary } from '../types';
+import { ColumnInfo, ConnectionConfig, DbDialect, TableSummary } from '../types';
 
 export type DbNodeKind = 'connection' | 'database' | 'table' | 'column' | 'info';
+
+const DIALECT_LABELS: Record<DbDialect, string> = {
+  mysql: 'MySQL',
+  postgres: 'PostgreSQL',
+  sqlite: 'SQLite'
+};
 
 export class DbTreeItem extends vscode.TreeItem {
   constructor(
@@ -64,7 +70,7 @@ export class DbTreeProvider implements vscode.TreeDataProvider<DbTreeItem> {
     if (saved.length === 0) {
       const empty = new DbTreeItem(
         'info',
-        'No MySQL connections yet. Click + to add one.',
+        'No database connections yet. Click + to add one.',
         vscode.TreeItemCollapsibleState.None
       );
       empty.iconPath = new vscode.ThemeIcon('info');
@@ -73,15 +79,23 @@ export class DbTreeProvider implements vscode.TreeDataProvider<DbTreeItem> {
 
     return saved.map((cfg: ConnectionConfig) => {
       const connected = this.connections.isConnected(cfg.id);
+      const dialectLabel = DIALECT_LABELS[cfg.dialect] ?? 'MySQL';
       const item = new DbTreeItem(
         'connection',
         cfg.name,
         vscode.TreeItemCollapsibleState.Collapsed,
         cfg.id,
-        cfg.database
+        cfg.dialect === 'sqlite' ? 'main' : cfg.database
       );
-      item.description = `${cfg.host}:${cfg.port}`;
-      item.tooltip = `${cfg.user}@${cfg.host}:${cfg.port}${cfg.database ? '/' + cfg.database : ''}`;
+
+      if (cfg.dialect === 'sqlite') {
+        item.description = `${dialectLabel} · ${cfg.filePath ? path.basename(cfg.filePath) : 'in-memory'}`;
+        item.tooltip = `${dialectLabel}: ${cfg.filePath ?? 'in-memory'}`;
+      } else {
+        item.description = `${dialectLabel} · ${cfg.host}:${cfg.port}`;
+        item.tooltip = `${dialectLabel}: ${cfg.user}@${cfg.host}:${cfg.port}${cfg.database ? '/' + cfg.database : ''}`;
+      }
+
       item.iconPath = new vscode.ThemeIcon(
         connected ? 'database' : 'plug',
         connected ? new vscode.ThemeColor('charts.green') : undefined
@@ -92,16 +106,18 @@ export class DbTreeProvider implements vscode.TreeDataProvider<DbTreeItem> {
   }
 
   private async getDatabaseItems(connectionId: string): Promise<DbTreeItem[]> {
-    const pool = await this.connections.getPool(connectionId);
-    const client = new MySqlClient(pool);
+    const driver = await this.connections.getDriver(connectionId);
     const config = this.connections.getConnectionById(connectionId);
 
-    const dbs = config?.database
+    // For MySQL with a pinned default database, show that database directly.
+    // For PostgreSQL, list schemas (public, etc.) inside the connected database.
+    // For SQLite, list 'main'.
+    const dbs = config?.dialect === 'mysql' && config.database
       ? [config.database]
-      : await client.listDatabases(false);
+      : await driver.listDatabases(false);
 
     if (dbs.length === 0) {
-      return [new DbTreeItem('info', 'No databases found', vscode.TreeItemCollapsibleState.None)];
+      return [new DbTreeItem('info', 'No databases or schemas found', vscode.TreeItemCollapsibleState.None)];
     }
 
     return dbs.map((dbName) => {
@@ -118,9 +134,8 @@ export class DbTreeProvider implements vscode.TreeDataProvider<DbTreeItem> {
   }
 
   private async getTableItems(connectionId: string, database: string): Promise<DbTreeItem[]> {
-    const pool = await this.connections.getPool(connectionId);
-    const client = new MySqlClient(pool);
-    const tables = await client.listTables(database);
+    const driver = await this.connections.getDriver(connectionId);
+    const tables = await driver.listTables(database);
 
     if (tables.length === 0) {
       return [new DbTreeItem('info', 'No tables', vscode.TreeItemCollapsibleState.None)];
@@ -152,9 +167,8 @@ export class DbTreeProvider implements vscode.TreeDataProvider<DbTreeItem> {
     database: string,
     table: string
   ): Promise<DbTreeItem[]> {
-    const pool = await this.connections.getPool(connectionId);
-    const client = new MySqlClient(pool);
-    const columns = await client.getColumns(database, table);
+    const driver = await this.connections.getDriver(connectionId);
+    const columns = await driver.getColumns(database, table);
 
     return columns.map((col) => {
       const item = new DbTreeItem(

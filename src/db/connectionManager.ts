@@ -1,17 +1,28 @@
 import * as vscode from 'vscode';
+import * as fs from 'fs';
 import * as mysql from 'mysql2/promise';
+import { Pool as PgPool } from 'pg';
 import { ConnectionConfig } from '../types';
+import { DatabaseDriver } from './driver';
+import { MySqlDriver } from './drivers/mysqlDriver';
+import { PostgresDriver } from './drivers/postgresDriver';
+import { SqliteDriver } from './drivers/sqliteDriver';
+import { normalizeDialect } from './sqlUtils';
 
 const STORAGE_KEY = 'dbNavigator.connections';
 const SECRET_PREFIX = 'dbNavigator.pw.';
 
 export class ConnectionManager implements vscode.Disposable {
-  private readonly pools = new Map<string, mysql.Pool>();
+  private readonly drivers = new Map<string, DatabaseDriver>();
 
   constructor(private readonly context: vscode.ExtensionContext) {}
 
   getConnections(): ConnectionConfig[] {
-    return this.context.globalState.get<ConnectionConfig[]>(STORAGE_KEY, []);
+    const raw = this.context.globalState.get<ConnectionConfig[]>(STORAGE_KEY, []);
+    return raw.map((cfg) => ({
+      ...cfg,
+      dialect: normalizeDialect(cfg.dialect)
+    }));
   }
 
   getConnectionById(id: string): ConnectionConfig | undefined {
@@ -19,21 +30,28 @@ export class ConnectionManager implements vscode.Disposable {
   }
 
   isConnected(id: string): boolean {
-    return this.pools.has(id);
+    return this.drivers.has(id);
   }
 
   async saveConnection(config: ConnectionConfig, password?: string): Promise<void> {
+    const normalized: ConnectionConfig = {
+      ...config,
+      dialect: normalizeDialect(config.dialect)
+    };
+
     const list = this.getConnections();
-    const idx = list.findIndex((c) => c.id === config.id);
+    const idx = list.findIndex((c) => c.id === normalized.id);
     if (idx >= 0) {
-      list[idx] = config;
+      list[idx] = normalized;
+      // Close any existing open driver so updated credentials/settings take effect
+      await this.disconnect(normalized.id);
     } else {
-      list.push(config);
+      list.push(normalized);
     }
     await this.context.globalState.update(STORAGE_KEY, list);
 
     if (password !== undefined) {
-      await this.context.secrets.store(SECRET_PREFIX + config.id, password);
+      await this.context.secrets.store(SECRET_PREFIX + normalized.id, password);
     }
   }
 
@@ -44,8 +62,8 @@ export class ConnectionManager implements vscode.Disposable {
     await this.context.secrets.delete(SECRET_PREFIX + id);
   }
 
-  async getPool(id: string): Promise<mysql.Pool> {
-    const existing = this.pools.get(id);
+  async getDriver(id: string): Promise<DatabaseDriver> {
+    const existing = this.drivers.get(id);
     if (existing) {
       return existing;
     }
@@ -55,11 +73,44 @@ export class ConnectionManager implements vscode.Disposable {
       throw new Error(`Connection "${id}" not found.`);
     }
 
-    const password = (await this.context.secrets.get(SECRET_PREFIX + id)) ?? '';
+    const driver = await this.createDriver(config);
+    this.drivers.set(id, driver);
+    return driver;
+  }
+
+  private async createDriver(config: ConnectionConfig): Promise<DatabaseDriver> {
+    if (config.dialect === 'sqlite') {
+      if (!config.filePath) {
+        throw new Error('SQLite connection is missing a file path.');
+      }
+      return SqliteDriver.open(config.filePath);
+    }
+
+    const password = (await this.context.secrets.get(SECRET_PREFIX + config.id)) ?? '';
+
+    if (config.dialect === 'postgres') {
+      const pool = new PgPool({
+        host: config.host ?? '127.0.0.1',
+        port: config.port ?? 5432,
+        user: config.user ?? 'postgres',
+        password,
+        database: config.database || 'postgres',
+        ssl: config.ssl ? { rejectUnauthorized: false } : undefined,
+        max: 5,
+        connectionTimeoutMillis: 8000
+      });
+
+      const client = await pool.connect();
+      client.release();
+
+      return new PostgresDriver(pool);
+    }
+
+    // Default: MySQL / MariaDB
     const pool = mysql.createPool({
-      host: config.host,
-      port: config.port,
-      user: config.user,
+      host: config.host ?? '127.0.0.1',
+      port: config.port ?? 3306,
+      user: config.user ?? 'root',
       password,
       database: config.database || undefined,
       ssl: config.ssl ? { rejectUnauthorized: false } : undefined,
@@ -68,19 +119,53 @@ export class ConnectionManager implements vscode.Disposable {
       connectTimeout: 8000
     });
 
-    // verify credentials right away so bad configs fail early
     const conn = await pool.getConnection();
     conn.release();
 
-    this.pools.set(id, pool);
-    return pool;
+    return new MySqlDriver(pool);
   }
 
   async testConnection(config: ConnectionConfig, password: string): Promise<void> {
+    const dialect = normalizeDialect(config.dialect);
+
+    if (dialect === 'sqlite') {
+      if (!config.filePath) {
+        throw new Error('Select a SQLite database file.');
+      }
+      if (!fs.existsSync(config.filePath)) {
+        throw new Error(`File not found: ${config.filePath}`);
+      }
+      const driver = await SqliteDriver.open(config.filePath);
+      try {
+        await driver.listTables();
+      } finally {
+        await driver.close();
+      }
+      return;
+    }
+
+    if (dialect === 'postgres') {
+      const pool = new PgPool({
+        host: config.host ?? '127.0.0.1',
+        port: config.port ?? 5432,
+        user: config.user ?? 'postgres',
+        password,
+        database: config.database || 'postgres',
+        ssl: config.ssl ? { rejectUnauthorized: false } : undefined,
+        connectionTimeoutMillis: 8000
+      });
+      try {
+        await pool.query('SELECT 1');
+      } finally {
+        await pool.end();
+      }
+      return;
+    }
+
     const conn = await mysql.createConnection({
-      host: config.host,
-      port: config.port,
-      user: config.user,
+      host: config.host ?? '127.0.0.1',
+      port: config.port ?? 3306,
+      user: config.user ?? 'root',
       password,
       database: config.database || undefined,
       ssl: config.ssl ? { rejectUnauthorized: false } : undefined,
@@ -94,17 +179,17 @@ export class ConnectionManager implements vscode.Disposable {
   }
 
   async disconnect(id: string): Promise<void> {
-    const pool = this.pools.get(id);
-    if (!pool) {
+    const driver = this.drivers.get(id);
+    if (!driver) {
       return;
     }
-    this.pools.delete(id);
-    await pool.end();
+    this.drivers.delete(id);
+    await driver.close();
   }
 
   async dispose(): Promise<void> {
-    const closing = Array.from(this.pools.values()).map((pool) => pool.end());
-    this.pools.clear();
+    const closing = Array.from(this.drivers.values()).map((driver) => driver.close());
+    this.drivers.clear();
     await Promise.allSettled(closing);
   }
 }

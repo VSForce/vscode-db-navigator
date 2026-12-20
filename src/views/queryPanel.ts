@@ -1,9 +1,14 @@
 import * as vscode from 'vscode';
 import { ConnectionManager } from '../db/connectionManager';
-import { MySqlClient } from '../db/mysqlClient';
 import { formatCellValue, toCsv } from '../db/sqlUtils';
 import { QueryResult } from '../types';
-import { escapeHtml, getBaseStyles } from './webviewStyles';
+import {
+  buildCspMeta,
+  createNonce,
+  escapeHtml,
+  getBaseStyles,
+  safeJsonForScript
+} from './webviewStyles';
 
 export class QueryPanel {
   private lastResult?: QueryResult;
@@ -63,9 +68,8 @@ export class QueryPanel {
   private async runQuery(sql: string): Promise<void> {
     this.lastError = undefined;
     try {
-      const pool = await this.connectionManager.getPool(this.connectionId);
-      const client = new MySqlClient(pool);
-      this.lastResult = await client.executeQuery(sql, this.database);
+      const driver = await this.connectionManager.getDriver(this.connectionId);
+      this.lastResult = await driver.executeQuery(sql, this.database);
 
       const cleaned = sql.trim();
       if (cleaned && this.history[0] !== cleaned) {
@@ -79,6 +83,7 @@ export class QueryPanel {
   }
 
   private render(): void {
+    const nonce = createNonce();
     const target = this.database ? `${this.connectionName} / ${this.database}` : this.connectionName;
     let resultHtml = '<div class="empty-state">Write a SQL query and press Ctrl+Enter to run.</div>';
 
@@ -139,6 +144,7 @@ export class QueryPanel {
 <html>
 <head>
   <meta charset="UTF-8" />
+  ${buildCspMeta(nonce)}
   <style>
     ${getBaseStyles()}
     .editor-box {
@@ -175,10 +181,10 @@ export class QueryPanel {
 
   ${resultHtml}
 
-  <script>
+  <script nonce="${nonce}">
     const vscode = acquireVsCodeApi();
     const sqlInput = document.getElementById('sqlInput');
-    const historyData = ${JSON.stringify(this.history)};
+    const historyData = ${safeJsonForScript(this.history)};
 
     const triggerRun = () => {
       vscode.postMessage({ type: 'run', sql: sqlInput.value });

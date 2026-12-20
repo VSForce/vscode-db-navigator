@@ -1,9 +1,8 @@
 import * as vscode from 'vscode';
 import { ConnectionManager } from '../db/connectionManager';
-import { MySqlClient } from '../db/mysqlClient';
 import { formatCellValue, toCsv } from '../db/sqlUtils';
 import { TablePreviewResult } from '../types';
-import { escapeHtml, getBaseStyles } from './webviewStyles';
+import { buildCspMeta, createNonce, escapeHtml, getBaseStyles } from './webviewStyles';
 
 export class TablePanel {
   private static readonly panels = new Map<string, TablePanel>();
@@ -79,10 +78,18 @@ export class TablePanel {
   private async load(): Promise<void> {
     this.panel.webview.html = this.renderLoading();
     try {
-      const pool = await this.connectionManager.getPool(this.connectionId);
-      const client = new MySqlClient(pool);
-      this.lastResult = await client.previewTable(this.database, this.table, this.page, this.pageSize);
-      this.panel.webview.html = this.renderResult(this.lastResult);
+      const driver = await this.connectionManager.getDriver(this.connectionId);
+      let res = await driver.previewTable(this.database, this.table, this.page, this.pageSize);
+
+      // If rows were deleted and current page is now past the last page, clamp and reload once
+      const totalPages = Math.max(1, Math.ceil(res.totalRows / res.pageSize));
+      if (this.page > totalPages) {
+        this.page = totalPages;
+        res = await driver.previewTable(this.database, this.table, this.page, this.pageSize);
+      }
+
+      this.lastResult = res;
+      this.panel.webview.html = this.renderResult(res);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       this.panel.webview.html = this.renderError(msg);
@@ -91,13 +98,13 @@ export class TablePanel {
 
   private renderLoading(): string {
     return `<!DOCTYPE html>
-<html><head><style>${getBaseStyles()}</style></head>
+<html><head><meta charset="UTF-8" /><style>${getBaseStyles()}</style></head>
 <body><div class="empty-state">Loading ${escapeHtml(this.database)}.${escapeHtml(this.table)}...</div></body></html>`;
   }
 
   private renderError(message: string): string {
     return `<!DOCTYPE html>
-<html><head><style>${getBaseStyles()}</style></head>
+<html><head><meta charset="UTF-8" /><style>${getBaseStyles()}</style></head>
 <body>
   <header><h1>${escapeHtml(this.database)}.${escapeHtml(this.table)}</h1></header>
   <div class="error-box">${escapeHtml(message)}</div>
@@ -105,6 +112,7 @@ export class TablePanel {
   }
 
   private renderResult(res: TablePreviewResult): string {
+    const nonce = createNonce();
     const totalPages = Math.max(1, Math.ceil(res.totalRows / res.pageSize));
     const headHtml = res.columns.map((c) => `<th>${escapeHtml(c)}</th>`).join('');
     const bodyHtml = res.rows.length === 0
@@ -129,6 +137,7 @@ export class TablePanel {
 <html>
 <head>
   <meta charset="UTF-8" />
+  ${buildCspMeta(nonce)}
   <style>${getBaseStyles()}</style>
 </head>
 <body>
@@ -156,7 +165,7 @@ export class TablePanel {
     </table>
   </div>
 
-  <script>
+  <script nonce="${nonce}">
     const vscode = acquireVsCodeApi();
     const currentPage = ${res.page};
     const pageSizeEl = document.getElementById('pageSize');
