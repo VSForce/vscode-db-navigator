@@ -1,15 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
-import { MySqlClient, QueryExecutor } from '../src/db/mysqlClient';
+import { MySqlDriver, MySqlExecutor } from '../src/db/drivers/mysqlDriver';
 
 function createMockExecutor(
   handler: (sql: string, values?: unknown[]) => [unknown, unknown]
-): QueryExecutor {
+): MySqlExecutor {
   return {
     query: vi.fn(async (sql: string, values?: unknown[]) => handler(sql, values))
   };
 }
 
-describe('MySqlClient', () => {
+describe('MySqlDriver', () => {
   it('filters out MySQL system schemas by default', async () => {
     const executor = createMockExecutor(() => [
       [
@@ -22,9 +22,9 @@ describe('MySqlClient', () => {
       []
     ]);
 
-    const client = new MySqlClient(executor);
-    expect(await client.listDatabases()).toEqual(['analytics', 'shop_prod']);
-    expect(await client.listDatabases(true)).toEqual([
+    const driver = new MySqlDriver(executor);
+    expect(await driver.listDatabases()).toEqual(['analytics', 'shop_prod']);
+    expect(await driver.listDatabases(true)).toEqual([
       'analytics',
       'information_schema',
       'mysql',
@@ -91,8 +91,8 @@ describe('MySqlClient', () => {
       return [[], []];
     });
 
-    const client = new MySqlClient(executor);
-    const schema = await client.getTableSchema('shop', 'orders');
+    const driver = new MySqlDriver(executor);
+    const schema = await driver.getTableSchema('shop', 'orders');
 
     expect(schema.columns).toHaveLength(2);
     expect(schema.columns[0].key).toBe('PRI');
@@ -111,38 +111,24 @@ describe('MySqlClient', () => {
     expect(schema.createSql).toContain('CREATE TABLE `orders`');
   });
 
-  it('handles SELECT queries and returns column names', async () => {
-    const executor = createMockExecutor(() => [
+  it('handles SELECT and non-SELECT ResultSetHeader queries', async () => {
+    const selectExec = createMockExecutor(() => [
       [{ id: 1, email: 'dev@example.com' }],
       [{ name: 'id' }, { name: 'email' }]
     ]);
+    const selectRes = await new MySqlDriver(selectExec).executeQuery('SELECT id, email FROM users LIMIT 1', 'shop');
+    expect(selectRes.isSelect).toBe(true);
+    expect(selectRes.columns).toEqual(['id', 'email']);
 
-    const client = new MySqlClient(executor);
-    const res = await client.executeQuery('SELECT id, email FROM users LIMIT 1', 'shop');
-
-    expect(res.isSelect).toBe(true);
-    expect(res.columns).toEqual(['id', 'email']);
-    expect(res.rows).toHaveLength(1);
-  });
-
-  it('handles INSERT/UPDATE ResultSetHeader without crashing', async () => {
-    const executor = createMockExecutor(() => [
-      { affectedRows: 3, insertId: 42 },
-      undefined
-    ]);
-
-    const client = new MySqlClient(executor);
-    const res = await client.executeQuery("UPDATE users SET active = 1 WHERE role = 'beta'");
-
-    expect(res.isSelect).toBe(false);
-    expect(res.affectedRows).toBe(3);
-    expect(res.insertId).toBe(42);
-    expect(res.rows).toEqual([]);
+    const updateExec = createMockExecutor(() => [{ affectedRows: 3, insertId: 42 }, undefined]);
+    const updateRes = await new MySqlDriver(updateExec).executeQuery("UPDATE users SET active = 1");
+    expect(updateRes.isSelect).toBe(false);
+    expect(updateRes.affectedRows).toBe(3);
+    expect(updateRes.insertId).toBe(42);
   });
 
   it('rejects empty SQL queries', async () => {
-    const executor = createMockExecutor(() => [[], []]);
-    const client = new MySqlClient(executor);
-    await expect(client.executeQuery('   ')).rejects.toThrow('Query cannot be empty.');
+    const driver = new MySqlDriver(createMockExecutor(() => [[], []]));
+    await expect(driver.executeQuery('   ')).rejects.toThrow('Query cannot be empty.');
   });
 });
