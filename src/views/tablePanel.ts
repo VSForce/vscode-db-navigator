@@ -27,9 +27,12 @@ export class TablePanel {
       TablePanel.panels.delete(key);
     });
 
-    this.panel.webview.onDidReceiveMessage(async (msg: { type: string; page?: number; pageSize?: number; column?: string }) => {
+    this.panel.webview.onDidReceiveMessage(async (msg: { type: string; page?: number; pageSize?: number; column?: string; text?: string }) => {
       if (msg.type === 'refresh') {
         await this.load();
+      } else if (msg.type === 'copyCell' && typeof msg.text === 'string') {
+        await vscode.env.clipboard.writeText(msg.text);
+        vscode.window.setStatusBarMessage('DB Navigator: Copied cell value', 2000);
       } else if (msg.type === 'paginate' && typeof msg.page === 'number') {
         this.page = Math.max(1, msg.page);
         if (typeof msg.pageSize === 'number') {
@@ -138,6 +141,7 @@ export class TablePanel {
       <div class="meta">${res.totalRows.toLocaleString()} total rows &middot; page ${res.page} of ${totalPages} &middot; ${res.executionMs} ms</div>
     </div>
     <div class="toolbar">
+      <input type="search" id="filterInput" placeholder="Filter visible rows..." />
       <button class="secondary" id="prevBtn" ${res.page <= 1 ? 'disabled' : ''}>Prev</button>
       <button class="secondary" id="nextBtn" ${res.page >= totalPages ? 'disabled' : ''}>Next</button>
       <select id="pageSize">
@@ -180,6 +184,19 @@ export class TablePanel {
         if (column) {
           vscode.postMessage({ type: 'sort', column });
         }
+      });
+    });
+    document.getElementById('filterInput')?.addEventListener('input', (e) => {
+      const q = e.target.value.toLowerCase();
+      document.querySelectorAll('tbody tr').forEach((tr) => {
+        const text = (tr.textContent || '').toLowerCase();
+        tr.style.display = !q || text.includes(q) ? '' : 'none';
+      });
+    });
+    document.querySelectorAll('tbody td').forEach((td) => {
+      td.addEventListener('dblclick', () => {
+        const text = td.getAttribute('title') ?? td.textContent ?? '';
+        vscode.postMessage({ type: 'copyCell', text });
       });
     });
   </script>

@@ -99,7 +99,7 @@ export function getBaseStyles(): string {
       opacity: 0.45;
       cursor: default;
     }
-    select, textarea {
+    select, textarea, input[type="search"] {
       background: var(--vscode-input-background, #252526);
       color: var(--vscode-input-foreground, #cccccc);
       border: 1px solid var(--vscode-input-border, #3c3c3c);
@@ -107,6 +107,9 @@ export function getBaseStyles(): string {
       font-family: inherit;
       font-size: 12px;
       padding: 4px 8px;
+    }
+    input[type="search"] {
+      width: 190px;
     }
     .table-wrap {
       overflow: auto;
