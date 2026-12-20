@@ -1,0 +1,67 @@
+# DB Navigator
+
+A lightweight VS Code extension for browsing MySQL databases, inspecting table schemas, previewing rows, and running SQL queries without switching to a separate client.
+
+## What it does
+
+- **MySQL connections**: Add and manage multiple MySQL connections from the sidebar. Passwords are kept in VS Code `SecretStorage` rather than plain settings files.
+- **Database and table explorer**: Browse databases, tables, and columns (with primary key, unique key, type, and nullability markers) in the Activity Bar.
+- **Table data preview**: Click any table to open a paginated grid with configurable page sizes (25 to 250 rows), NULL formatting, and one-click CSV or JSON export.
+- **Schema inspector**: View columns, composite indexes, foreign key references, and the raw `SHOW CREATE TABLE` DDL with a copy button.
+- **SQL query runner**: Run arbitrary SQL queries with `Ctrl+Enter` (`Cmd+Enter` on macOS), view execution time and affected row counts, reuse recent queries from history, or execute highlighted text directly from any `.sql` file.
+
+## Screenshots
+
+### Table data preview
+
+![Table data preview in VS Code](docs/images/table-preview.png)
+
+### Schema inspector
+
+![Table schema, indexes, foreign keys, and DDL](docs/images/schema-inspector.png)
+
+### SQL query runner and test suite
+
+![SQL query runner with results and Vitest output](docs/images/query-runner-and-tests.png)
+
+## Commands
+
+| Command | Where to find it |
+| --- | --- |
+| `DB Navigator: Add MySQL Connection` | Sidebar title bar (`+`) or Command Palette |
+| `DB Navigator: Refresh` | Sidebar title bar |
+| `DB Navigator: New SQL Query` | Sidebar title bar or right-click a connection / database / table |
+| `DB Navigator: Preview Table Data` | Click a table in the tree |
+| `DB Navigator: Inspect Table Schema` | Inline action on a table node |
+| `DB Navigator: Run Selected SQL` | Editor context menu inside `.sql` files |
+| `DB Navigator: Disconnect` / `Remove Connection` | Inline actions on a connection node |
+
+## Local development
+
+Requires Node.js 20+ and VS Code 1.85+.
+
+```bash
+npm install
+npm run build
+```
+
+Press `F5` in VS Code to launch an Extension Development Host window with DB Navigator loaded.
+
+### Running tests and checks
+
+```bash
+npm run typecheck
+npm test
+```
+
+The unit suite covers identifier escaping, pagination math, CSV serialization, `INFORMATION_SCHEMA` parsing, `SELECT` and non-`SELECT` (`ResultSetHeader`) query execution, and the tree data provider.
+
+## Current limits
+
+- Only MySQL / MariaDB (via `mysql2`) is supported right now.
+- Table preview is read-only; inline row editing is not implemented yet.
+- Running multiple semicolon-separated statements in a single call is disabled by default on the connection pool.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
