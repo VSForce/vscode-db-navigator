@@ -1,0 +1,80 @@
+{
+  "name": "db-navigator",
+  "displayName": "DB Navigator",
+  "description": "Browse MySQL databases, inspect table schemas, preview rows, and run SQL queries inside VS Code.",
+  "version": "0.1.0",
+  "publisher": "k1yr5",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/k1yr5/vscode-db-navigator.git"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other",
+    "Programming Languages"
+  ],
+  "keywords": [
+    "mysql",
+    "database",
+    "sql",
+    "schema",
+    "explorer"
+  ],
+  "activationEvents": [
+    "onView:dbNavigator.explorer"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "db-navigator",
+          "title": "DB Navigator",
+          "icon": "resources/db-icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "db-navigator": [
+        {
+          "id": "dbNavigator.explorer",
+          "name": "Connections"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "dbNavigator.addConnection",
+        "title": "Add MySQL Connection",
+        "category": "DB Navigator",
+        "icon": "$(add)"
+      },
+      {
+        "command": "dbNavigator.refresh",
+        "title": "Refresh",
+        "category": "DB Navigator",
+        "icon": "$(refresh)"
+      }
+    ]
+  },
+  "scripts": {
+    "build": "node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "mysql2": "^3.11.5"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/vscode": "^1.85.0",
+    "esbuild": "^0.24.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}
