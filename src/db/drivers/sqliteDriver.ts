@@ -41,21 +41,46 @@ const WRITE_SQL_PATTERN = /^\s*(INSERT|UPDATE|DELETE|CREATE|DROP|ALTER|REPLACE|V
 
 export class SqliteDriver implements DatabaseDriver {
   readonly dialect = 'sqlite' as const;
+  private db: SqlJsDatabase;
+  private lastMtimeMs?: number;
 
   private constructor(
-    private readonly db: SqlJsDatabase,
-    private readonly filePath?: string
-  ) {}
+    db: SqlJsDatabase,
+    private readonly filePath?: string,
+    lastMtimeMs?: number
+  ) {
+    this.db = db;
+    this.lastMtimeMs = lastMtimeMs;
+  }
 
   static async open(filePath?: string): Promise<SqliteDriver> {
     const SQL = await getSqlJs();
     if (filePath && fs.existsSync(filePath)) {
+      const stat = fs.statSync(filePath);
       const buffer = fs.readFileSync(filePath);
       const db = new SQL.Database(buffer);
-      return new SqliteDriver(db, filePath);
+      return new SqliteDriver(db, filePath, stat.mtimeMs);
     }
     const db = new SQL.Database();
     return new SqliteDriver(db, filePath);
+  }
+
+  /**
+   * Reloads the in-memory sql.js database if the underlying file changed externally.
+   */
+  private async reloadIfChangedOnDisk(): Promise<void> {
+    if (!this.filePath || !fs.existsSync(this.filePath)) {
+      return;
+    }
+    const stat = fs.statSync(this.filePath);
+    if (this.lastMtimeMs !== undefined && stat.mtimeMs === this.lastMtimeMs) {
+      return;
+    }
+    const SQL = await getSqlJs();
+    const buffer = fs.readFileSync(this.filePath);
+    this.db.close();
+    this.db = new SQL.Database(buffer);
+    this.lastMtimeMs = stat.mtimeMs;
   }
 
   private runAll(sql: string, params?: (string | number | null | Uint8Array)[]): Record<string, unknown>[] {
@@ -81,6 +106,7 @@ export class SqliteDriver implements DatabaseDriver {
     const data = this.db.export();
     fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
     fs.writeFileSync(this.filePath, Buffer.from(data));
+    this.lastMtimeMs = fs.statSync(this.filePath).mtimeMs;
   }
 
   async listDatabases(): Promise<string[]> {
@@ -88,6 +114,7 @@ export class SqliteDriver implements DatabaseDriver {
   }
 
   async listTables(): Promise<TableSummary[]> {
+    await this.reloadIfChangedOnDisk();
     const rows = this.runAll(
       `SELECT name FROM sqlite_master
        WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
@@ -181,6 +208,7 @@ export class SqliteDriver implements DatabaseDriver {
     pageSize = 50,
     sort?: PreviewSort
   ): Promise<TablePreviewResult> {
+    await this.reloadIfChangedOnDisk();
     const start = Date.now();
     const { sql, limit } = buildPreviewQuery(database, table, page, pageSize, 'sqlite', sort);
     const countSql = buildCountQuery(database, table, 'sqlite');
@@ -217,6 +245,7 @@ export class SqliteDriver implements DatabaseDriver {
       throw new Error('Query cannot be empty.');
     }
 
+    await this.reloadIfChangedOnDisk();
     const start = Date.now();
     const stripped = stripLeadingSqlComments(trimmed);
     const isWrite = WRITE_SQL_PATTERN.test(stripped);

@@ -110,6 +110,21 @@ describe('SqliteDriver (real sql.js integration)', () => {
     try {
       const res = await reader.executeQuery('SELECT body FROM notes');
       expect(res.rows).toEqual([{ body: 'persisted row' }]);
+
+      // Simulate an external process modifying the SQLite file on disk
+      const external = await SqliteDriver.open(dbFile);
+      await external.executeQuery("INSERT INTO notes (body) VALUES ('added externally')");
+      await external.close();
+
+      // Bump mtime slightly to avoid same-millisecond filesystem granularity
+      const future = new Date(Date.now() + 2000);
+      fs.utimesSync(dbFile, future, future);
+
+      const refreshed = await reader.executeQuery('SELECT body FROM notes ORDER BY id ASC');
+      expect(refreshed.rows).toEqual([
+        { body: 'persisted row' },
+        { body: 'added externally' }
+      ]);
     } finally {
       await reader.close();
     }
