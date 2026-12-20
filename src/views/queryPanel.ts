@@ -12,6 +12,7 @@ import {
 } from './webviewStyles';
 
 const MAX_HISTORY_ITEMS = 15;
+const MAX_RENDERED_ROWS = 1000;
 
 export class QueryPanel {
   private lastResult?: QueryResult;
@@ -97,15 +98,21 @@ export class QueryPanel {
       </div>`;
     }
 
+    const truncated = res.rows.length > MAX_RENDERED_ROWS;
+    const visibleRows = truncated ? res.rows.slice(0, MAX_RENDERED_ROWS) : res.rows;
+    const countLabel = truncated
+      ? `Showing ${MAX_RENDERED_ROWS.toLocaleString()} of ${res.rows.length.toLocaleString()} row(s) (export CSV/JSON for all)`
+      : `${res.rows.length.toLocaleString()} row(s)`;
+
     return `
       <div class="toolbar" style="justify-content: space-between; margin: 12px 0 8px;">
-        <span class="meta">${res.rows.length} row(s) &middot; ${res.executionMs} ms</span>
+        <span class="meta">${countLabel} &middot; ${res.executionMs} ms</span>
         <div class="toolbar">
           <button class="secondary" id="csvBtn">Export CSV</button>
           <button class="secondary" id="jsonBtn">Export JSON</button>
         </div>
       </div>
-      ${renderDataTable(res.columns, res.rows, 'Query returned 0 rows.')}
+      ${renderDataTable(res.columns, visibleRows, 'Query returned 0 rows.')}
     `;
   }
 

@@ -39,6 +39,7 @@ export function activate(context: vscode.ExtensionContext): void {
         'Remove'
       );
       if (confirm === 'Remove') {
+        TablePanel.closeForConnection(item.connectionId);
         await connectionManager.removeConnection(item.connectionId);
         treeProvider.refresh();
       }

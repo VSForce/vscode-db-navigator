@@ -62,6 +62,15 @@ export class TablePanel {
     return `${connectionId}:${database}.${table}`;
   }
 
+  static closeForConnection(connectionId: string): void {
+    const prefix = `${connectionId}:`;
+    for (const [key, instance] of TablePanel.panels.entries()) {
+      if (key.startsWith(prefix)) {
+        instance.panel.dispose();
+      }
+    }
+  }
+
   static async show(
     connectionManager: ConnectionManager,
     connectionId: string,
