@@ -2,8 +2,7 @@
  * Wraps a MySQL identifier (database, table, or column name) in backticks.
  */
 export function escapeId(identifier: string): string {
-  // TODO: double check backticks inside names
-  return `\`${identifier}\``;
+  return `\`${identifier.replace(/`/g, '``')}\``;
 }
 
 export function buildPreviewQuery(
@@ -14,7 +13,7 @@ export function buildPreviewQuery(
 ): { sql: string; offset: number; limit: number } {
   const safeLimit = Math.max(1, Math.min(pageSize, 500));
   const safePage = Math.max(1, Math.floor(page));
-  const offset = safePage * safeLimit;
+  const offset = (safePage - 1) * safeLimit;
   const sql = `SELECT * FROM ${escapeId(database)}.${escapeId(table)} LIMIT ${safeLimit} OFFSET ${offset}`;
   return { sql, offset, limit: safeLimit };
 }

@@ -202,6 +202,18 @@ export class MySqlClient {
     const [rows, fields] = await this.executor.query(trimmed);
     const executionMs = Date.now() - start;
 
+    if (!Array.isArray(rows)) {
+      const header = rows as mysql.ResultSetHeader;
+      return {
+        columns: [],
+        rows: [],
+        affectedRows: header.affectedRows ?? 0,
+        insertId: header.insertId ?? 0,
+        executionMs,
+        isSelect: false
+      };
+    }
+
     const rowList = rows as Record<string, unknown>[];
     const fieldList = (fields as mysql.FieldPacket[] | undefined) ?? [];
     const columns = fieldList.length > 0
