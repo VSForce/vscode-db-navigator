@@ -3,10 +3,12 @@ import {
   buildCountQuery,
   buildDefaultSelectQuery,
   buildPreviewQuery,
+  detectDangerousSql,
   escapeId,
   formatCellValue,
   normalizeDialect,
   qualifyTable,
+  splitSqlStatements,
   stripLeadingSqlComments,
   toCsv
 } from '../src/db/sqlUtils';
@@ -118,5 +120,29 @@ describe('sqlUtils', () => {
       UPDATE users SET active = 1;
     `;
     expect(stripLeadingSqlComments(sql)).toBe('UPDATE users SET active = 1;');
+  });
+
+  it('splits multi-statement SQL while preserving semicolons inside quotes and comments', () => {
+    const script = `
+      -- keep ; inside comment
+      INSERT INTO notes (body) VALUES ('hello; world');
+      /* block ; comment */
+      SELECT * FROM notes WHERE body != "a;b";
+    `;
+    const parts = splitSqlStatements(script);
+    expect(parts).toHaveLength(2);
+    expect(parts[0]).toContain("'hello; world'");
+    expect(parts[1]).toContain('"a;b"');
+  });
+
+  it('detects destructive SQL statements and ignores safe queries', () => {
+    expect(detectDangerousSql('SELECT * FROM users')).toBeUndefined();
+    expect(detectDangerousSql('DELETE FROM users WHERE id = 1')).toBeUndefined();
+    expect(detectDangerousSql('UPDATE users SET active = 0 WHERE id = 5')).toBeUndefined();
+
+    expect(detectDangerousSql('DROP TABLE orders;')).toContain('DROP');
+    expect(detectDangerousSql('TRUNCATE TABLE logs')).toContain('TRUNCATE');
+    expect(detectDangerousSql('-- oops\nDELETE FROM users;')).toContain('WHERE');
+    expect(detectDangerousSql('UPDATE users SET active = 0')).toContain('WHERE');
   });
 });

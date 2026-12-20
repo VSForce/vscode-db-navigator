@@ -141,3 +141,118 @@ export function normalizeDialect(dialect?: string): DbDialect {
   }
   return 'mysql';
 }
+
+/**
+ * Splits a SQL script into individual statements while respecting single/double quotes,
+ * backticks, line comments (--), and block comments (/* ... *\/).
+ */
+export function splitSqlStatements(sql: string): string[] {
+  const statements: string[] = [];
+  let current = '';
+  let quote: "'" | '"' | '`' | null = null;
+  let inLineComment = false;
+  let inBlockComment = false;
+
+  for (let i = 0; i < sql.length; i++) {
+    const ch = sql[i];
+    const next = sql[i + 1];
+
+    if (inLineComment) {
+      current += ch;
+      if (ch === '\n') {
+        inLineComment = false;
+      }
+      continue;
+    }
+
+    if (inBlockComment) {
+      current += ch;
+      if (ch === '*' && next === '/') {
+        current += '/';
+        i++;
+        inBlockComment = false;
+      }
+      continue;
+    }
+
+    if (quote) {
+      current += ch;
+      if (ch === quote) {
+        if (next === quote) {
+          current += next;
+          i++;
+        } else {
+          quote = null;
+        }
+      } else if (ch === '\\' && quote !== '`' && next !== undefined) {
+        current += next;
+        i++;
+      }
+      continue;
+    }
+
+    if (ch === '-' && next === '-') {
+      inLineComment = true;
+      current += '--';
+      i++;
+      continue;
+    }
+
+    if (ch === '/' && next === '*') {
+      inBlockComment = true;
+      current += '/*';
+      i++;
+      continue;
+    }
+
+    if (ch === "'" || ch === '"' || ch === '`') {
+      quote = ch;
+      current += ch;
+      continue;
+    }
+
+    if (ch === ';') {
+      const trimmed = current.trim();
+      if (trimmed) {
+        statements.push(trimmed);
+      }
+      current = '';
+      continue;
+    }
+
+    current += ch;
+  }
+
+  const tail = current.trim();
+  if (tail) {
+    statements.push(tail);
+  }
+  return statements;
+}
+
+/**
+ * Returns a human-readable warning reason if the SQL contains a destructive statement
+ * (DROP, TRUNCATE, or DELETE/UPDATE without a WHERE clause), or undefined if safe.
+ */
+export function detectDangerousSql(sql: string): string | undefined {
+  const statements = splitSqlStatements(sql);
+  for (const stmt of statements) {
+    const cleaned = stripLeadingSqlComments(stmt);
+    if (!cleaned) {
+      continue;
+    }
+    if (/^DROP\s+(TABLE|DATABASE|SCHEMA)\b/i.test(cleaned)) {
+      return 'Contains a DROP statement that permanently removes schema objects.';
+    }
+    if (/^TRUNCATE\b/i.test(cleaned)) {
+      return 'Contains a TRUNCATE statement that deletes all rows in a table.';
+    }
+    if (/^DELETE\s+FROM\b/i.test(cleaned) && !/\bWHERE\b/i.test(cleaned)) {
+      return 'Contains a DELETE statement without a WHERE clause (affects all rows).';
+    }
+    if (/^UPDATE\b/i.test(cleaned) && !/\bWHERE\b/i.test(cleaned)) {
+      return 'Contains an UPDATE statement without a WHERE clause (affects all rows).';
+    }
+  }
+  return undefined;
+}
