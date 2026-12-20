@@ -4,15 +4,21 @@
 
 # DB Navigator
 
-A lightweight VS Code extension for browsing MySQL databases, inspecting table schemas, previewing rows, and running SQL queries without switching to a separate client.
+A lightweight VS Code extension for browsing MySQL, PostgreSQL, and SQLite databases, inspecting table schemas, previewing rows, and running SQL queries without switching to a separate client.
+
+## Supported engines
+
+- **MySQL / MariaDB** (via `mysql2`)
+- **PostgreSQL** (via `pg`)
+- **SQLite** (via WebAssembly `sql.js`, no native binary build required)
 
 ## What it does
 
-- **MySQL connections**: Add and manage multiple MySQL connections from the sidebar. Passwords are kept in VS Code `SecretStorage` rather than plain settings files.
-- **Database and table explorer**: Browse databases, tables, and columns (with primary key, unique key, type, and nullability markers) in the Activity Bar.
+- **Database connections**: Add and manage MySQL, PostgreSQL, and local SQLite `.db` / `.sqlite` connections from the sidebar. Passwords are stored in VS Code `SecretStorage` instead of plain settings files.
+- **Database and table explorer**: Browse databases/schemas, tables, and columns (with primary key, unique key, type, and nullability markers) in the Activity Bar.
 - **Table data preview**: Click any table to open a paginated grid with configurable page sizes (25 to 250 rows), NULL formatting, and one-click CSV or JSON export.
-- **Schema inspector**: View columns, composite indexes, foreign key references, and the raw `SHOW CREATE TABLE` DDL with a copy button.
-- **SQL query runner**: Run arbitrary SQL queries with `Ctrl+Enter` (`Cmd+Enter` on macOS), view execution time and affected row counts, reuse recent queries from history, or execute highlighted text directly from any `.sql` file.
+- **Schema inspector**: View columns, composite indexes, foreign key references, and `CREATE TABLE` DDL with a copy button.
+- **SQL query runner**: Run SQL queries with `Ctrl+Enter` (`Cmd+Enter` on macOS), view execution time and affected row counts, reuse recent queries from history, or run highlighted text directly from any `.sql` file.
 
 ## Screenshots
 
@@ -32,7 +38,7 @@ A lightweight VS Code extension for browsing MySQL databases, inspecting table s
 
 | Command | Where to find it |
 | --- | --- |
-| `DB Navigator: Add MySQL Connection` | Sidebar title bar (`+`) or Command Palette |
+| `DB Navigator: Add Database Connection` | Sidebar title bar (`+`) or Command Palette |
 | `DB Navigator: Refresh` | Sidebar title bar |
 | `DB Navigator: New SQL Query` | Sidebar title bar or right-click a connection / database / table |
 | `DB Navigator: Preview Table Data` | Click a table in the tree |
@@ -60,13 +66,12 @@ npm run typecheck
 npm test
 ```
 
-The unit suite covers identifier escaping, pagination math, CSV serialization, `INFORMATION_SCHEMA` parsing, `SELECT` and non-`SELECT` (`ResultSetHeader`) query execution, and the tree data provider.
+The test suite covers dialect-aware identifier quoting and pagination (`mysql`, `postgres`, `sqlite`), CSV serialization, webview script escaping, `INFORMATION_SCHEMA` and `PRAGMA` parsing, `SELECT` and DML query execution, disk persistence for SQLite, and the tree data provider.
 
 ## Current limits
 
-- Only MySQL / MariaDB (via `mysql2`) is supported right now.
-- Table preview is read-only; inline row editing is not implemented yet.
-- Running multiple semicolon-separated statements in a single call is disabled by default on the connection pool.
+- Table preview is read-only; inline cell editing is not implemented yet.
+- Running multiple semicolon-separated statements in a single call is disabled on MySQL pools by default.
 
 ## License
 
