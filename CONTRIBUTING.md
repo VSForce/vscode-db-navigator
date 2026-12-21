@@ -7,7 +7,7 @@ Bug reports, small fixes, and driver improvements are welcome.
 Requires Node.js 20+ and VS Code 1.85+.
 
 ```bash
-git clone https://github.com/k1yr5/vscode-db-navigator.git
+git clone https://github.com/VSForce/vscode-db-navigator.git
 cd vscode-db-navigator
 npm install
 npm run build

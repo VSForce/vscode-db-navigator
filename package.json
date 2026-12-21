@@ -6,9 +6,9 @@
   "publisher": "k1yr5",
   "icon": "resources/icon.png",
   "license": "MIT",
-  "homepage": "https://github.com/k1yr5/vscode-db-navigator#readme",
+  "homepage": "https://github.com/VSForce/vscode-db-navigator#readme",
   "bugs": {
-    "url": "https://github.com/k1yr5/vscode-db-navigator/issues"
+    "url": "https://github.com/VSForce/vscode-db-navigator/issues"
   },
   "galleryBanner": {
     "color": "#0f172a",
@@ -16,7 +16,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/k1yr5/vscode-db-navigator.git"
+    "url": "https://github.com/VSForce/vscode-db-navigator.git"
   },
   "engines": {
     "vscode": "^1.85.0"
