@@ -4,7 +4,9 @@
 
 # DB Navigator
 
-[![VS Code Marketplace](https://img.shields.io/visual-studio-marketplace/v/k1yr5.db-navigator?label=VS%20Code%20Marketplace)](https://marketplace.visualstudio.com/items?itemName=k1yr5.db-navigator)
+[![VS Code Marketplace](https://vsmarketplacebadges.dev/version-short/k1yr5.db-navigator.svg)](https://marketplace.visualstudio.com/items?itemName=k1yr5.db-navigator)
+[![Open VSX Version](https://img.shields.io/open-vsx/v/k1yr5/db-navigator?label=Open%20VSX)](https://open-vsx.org/extension/k1yr5/db-navigator)
+[![Open VSX Downloads](https://img.shields.io/open-vsx/dt/k1yr5/db-navigator?label=Open%20VSX%20downloads)](https://open-vsx.org/extension/k1yr5/db-navigator)
 [![CI](https://github.com/VSForce/vscode-db-navigator/actions/workflows/ci.yml/badge.svg)](https://github.com/VSForce/vscode-db-navigator/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/VSForce/vscode-db-navigator)](https://github.com/VSForce/vscode-db-navigator/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -13,7 +15,7 @@ A lightweight VS Code extension for browsing MySQL, PostgreSQL, and SQLite datab
 
 ## Install
 
-Install directly from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=k1yr5.db-navigator), or run from Quick Open (`Ctrl+P`):
+Install directly from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=k1yr5.db-navigator) or [Open VSX Registry](https://open-vsx.org/extension/k1yr5/db-navigator) (Cursor, Windsurf, VSCodium, Antigravity), or run from Quick Open (`Ctrl+P`):
 
 ```text
 ext install k1yr5.db-navigator
