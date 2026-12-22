@@ -94,3 +94,5 @@ The test suite covers dialect-aware identifier quoting and pagination (`mysql`, 
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+Maintained by [VSForce](https://github.com/VSForce) ([@k1yr5](https://github.com/k1yr5), [@Burak-ML](https://github.com/Burak-ML)).
